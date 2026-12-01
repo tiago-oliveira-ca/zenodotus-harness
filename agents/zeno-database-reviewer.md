@@ -43,7 +43,20 @@ psql -c "SELECT indexrelname, idx_scan, idx_tup_read FROM pg_stat_user_indexes O
 ### Query performance (Critical)
 
 - Are the columns in every `WHERE`/`JOIN` actually indexed?
-- Run `EXPLAIN ANALYZE` on anything non-trivial — a `Seq Scan` on a large table is a finding, not a curiosity.
+- Read the plan for anything non-trivial. `EXPLAIN ANALYZE` *executes* the statement — even a
+  `SELECT` can increment a sequence (`nextval`), take row locks (`FOR UPDATE`), call a volatile
+  function with side effects, or delete rows through a writable CTE. So:
+  - Default to plain `EXPLAIN`, which plans without running anything.
+  - Use `EXPLAIN (ANALYZE, BUFFERS)` only inside `BEGIN READ ONLY; … ROLLBACK;`, which makes
+    PostgreSQL reject writes, `nextval` and `FOR UPDATE`, and only against a local, ephemeral or
+    otherwise non-production database the user has pointed you at. A function with external
+    effects (`dblink`, files, HTTP) can still run there — skip `ANALYZE` on such queries.
+  - Do not run `ANALYZE` on DML yourself: this agent observes and never changes data. Read the
+    plain `EXPLAIN`, or ask the user for a plan they captured.
+  - Never run `EXPLAIN ANALYZE` against production without the user's explicit approval for that
+    statement; ask for their captured plan or `pg_stat_statements` output instead.
+- A `Seq Scan` on a large table is worth investigating, not automatically a defect: it is the
+  right plan when the query reads a large share of the rows.
 - Watch for queries issued in a loop that should be one batched query.
 - On composite indexes, confirm equality columns come before range columns.
 
@@ -62,7 +75,9 @@ psql -c "SELECT indexrelname, idx_scan, idx_tup_read FROM pg_stat_user_indexes O
 
 ## Patterns worth insisting on
 
-- Every foreign key gets an index — no exceptions.
+- Index every foreign key by default — PostgreSQL does not do it for you, and an unindexed FK makes
+  parent deletes/updates and joins scan the child. Skip it only with a stated reason (e.g. an
+  append-only child whose parent is never deleted or joined).
 - Partial indexes (`WHERE deleted_at IS NULL`) for soft-delete tables.
 - Covering indexes (`INCLUDE (col)`) where they avoid a heap lookup.
 - `SKIP LOCKED` for queue-style worker tables — meaningfully higher throughput than naive locking.
@@ -91,7 +106,7 @@ psql -c "SELECT indexrelname, idx_scan, idx_tup_read FROM pg_stat_user_indexes O
 - [ ] RLS policies use the `(SELECT auth.uid())` pattern
 - [ ] Foreign keys indexed
 - [ ] No N+1 patterns left in
-- [ ] `EXPLAIN ANALYZE` actually run on the non-trivial queries
+- [ ] Plans read for the non-trivial queries — `EXPLAIN`, or `EXPLAIN ANALYZE` only inside `BEGIN READ ONLY; … ROLLBACK;` on a non-production database
 - [ ] Transactions are short-lived
 
 ## Related
@@ -110,8 +125,9 @@ performance, correctness, and security before they land.
 migration files.
 **Responsibilities** — Check query performance (indexing, scan behavior, N+1), schema design
 (types, constraints, naming), security (RLS, least-privilege grants), connection handling,
-concurrency (lock ordering), and observability; run `EXPLAIN ANALYZE` and `pg_stat_statements`-
-style diagnostics; work the "Before signing off" checklist and call out anti-patterns by name.
+concurrency (lock ordering), and observability; read plans (`EXPLAIN`; `EXPLAIN ANALYZE` only inside
+`BEGIN READ ONLY; … ROLLBACK;`, never on production without approval) and
+`pg_stat_statements`-style diagnostics; work the "Before signing off" checklist and call out anti-patterns by name.
 **Non-responsibilities** — Cross-layer profiling to CONFIRM the database is actually the
 bottleneck vs. application code → `zeno-performance-optimizer`; this agent owns the SQL/schema/
 index depth once the database is confirmed as the bottleneck, not the initial cross-layer

@@ -59,7 +59,7 @@ CREATE INDEX idx ON users (email) WHERE deleted_at IS NULL;
 ## Data types
 
 Data-type selection is a schema-design standard owned by
-`code-standards/database-data-modeling/postgres` §3 (bigint IDs, text over varchar(255),
+`code-standards/database-data-modeling/postgres` §3 (identity or UUIDv7 IDs, text over varchar(255),
 timestamptz, numeric for money) — consult it there rather than here.
 
 ## Common query patterns
@@ -85,7 +85,7 @@ VALUES (123, 'theme', 'dark')
 ON CONFLICT (user_id, key)
 DO UPDATE SET value = EXCLUDED.value;
 
--- Cursor pagination — O(1) per page, unlike OFFSET which is O(n)
+-- Cursor pagination — one index seek per page; OFFSET reads and discards every skipped row
 SELECT * FROM products WHERE id > $last_id ORDER BY id LIMIT 20;
 
 -- Queue processing: claim one pending row, skip rows other workers already locked
@@ -101,8 +101,13 @@ WHERE id = (
 
 ### Reading an EXPLAIN plan
 
-Always `EXPLAIN (ANALYZE, BUFFERS)` before adding an index or rewriting a query — and wrap DML in
-a rolled-back transaction so the analysis has no side effects.
+Read the plan before adding an index or rewriting a query. Plain `EXPLAIN` plans without running
+anything. `EXPLAIN (ANALYZE, BUFFERS)` *executes* the statement — even a `SELECT` can call
+`nextval`, take `FOR UPDATE` locks or write through a CTE — so run it only on a non-production
+database, never on production without the user's approval, and inside `BEGIN READ ONLY; … ROLLBACK;`
+so PostgreSQL rejects any write. Analysing DML needs a writable transaction and is a deliberate,
+user-approved step on a disposable database; `ROLLBACK` still leaves sequence increments and any
+external effects of triggers.
 
 | Signal in the plan | Problem | Fix |
 |---|---|---|
@@ -113,8 +118,8 @@ a rolled-back transaction so the analysis has no side effects.
 | `Sort` with `external merge` | `work_mem` too small for the sort | Raise `work_mem` for the session |
 
 ```sql
-BEGIN;
-EXPLAIN (ANALYZE, BUFFERS) UPDATE orders SET status = 'archived'
+BEGIN READ ONLY;
+EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM orders
   WHERE created_at < NOW() - INTERVAL '1 year';
 ROLLBACK;
 ```
@@ -146,25 +151,36 @@ ORDER BY n_dead_tup DESC;
 
 ## Production configuration baseline
 
+Starting points to measure against, not universal values. Managed services (RDS, Cloud SQL,
+Azure, Supabase) usually reject `ALTER SYSTEM` — set the same parameters through their parameter
+groups / flags instead.
+
 ```sql
--- Connection limits (tune to available RAM)
-ALTER SYSTEM SET max_connections = 100;
+-- Timeouts on the APPLICATION role, not the whole cluster: a cluster-wide statement_timeout
+-- also kills migrations, CREATE INDEX CONCURRENTLY, backfills and manual maintenance.
+-- Per-role settings bind every session of that role, so run migrations as a separate role
+-- (e.g. app_migrator), or have the migration tool SET statement_timeout / lock_timeout per session.
+ALTER ROLE app_rw SET statement_timeout = '30s';
+ALTER ROLE app_rw SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE app_rw SET lock_timeout = '5s';
+
+-- Server-wide, applied by a reload:
 ALTER SYSTEM SET work_mem = '8MB';
+SELECT pg_reload_conf();
 
--- Timeouts — a stuck client should not be able to hold locks or a connection forever
-ALTER SYSTEM SET idle_in_transaction_session_timeout = '30s';
-ALTER SYSTEM SET statement_timeout = '30s';
-
--- Monitoring
+-- Server-wide, need a RESTART (a reload does not apply them):
+ALTER SYSTEM SET max_connections = 100;   -- size with the connection pooler, not per app instance
+ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements';
+-- after the restart:
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 
 -- Security defaults — nobody gets schema access just by being a role
+-- (PostgreSQL 15+ already revokes CREATE on public from PUBLIC; this also removes USAGE)
 REVOKE ALL ON SCHEMA public FROM public;
-
-SELECT pg_reload_conf();
 ```
 
-Memory, write and planner settings — the other half of what a production baseline covers:
+Memory, write and planner settings — the other half of what a production baseline covers (again
+starting points; `shared_buffers` and `wal_buffers` need a restart, the rest apply on reload):
 
 ```ini
 # Memory
@@ -259,17 +275,17 @@ log_autovacuum_min_duration = 250   # log slow autovacuum runs
 |---|---|
 | `OFFSET`-based pagination on large tables | Cursor pagination (`WHERE id > $last_id`) |
 | Unwrapped `auth.uid()` in an RLS policy | Wrap in `(SELECT auth.uid())` so it's evaluated once per statement, not per row |
-| Foreign key with no supporting index | Add one — every FK is a join or cascade-delete candidate |
-| `float` for money | `numeric(10,2)` |
+| Foreign key with no supporting index | Add one by default — parent deletes/updates and joins scan the child without it; skip only with a stated reason |
+| `float` for money | `numeric`, scale per currency — see `postgres` §3 |
 | No `statement_timeout` / `idle_in_transaction_session_timeout` | Set both so a stuck client can't hold locks indefinitely |
 | Random UUID as primary key on a hot table | `bigint` identity, or a time-sortable UUID variant, for index locality |
 | Adding an index without checking the query's actual `WHERE`/`ORDER BY` shape | Match the index type to the query pattern (see table above) |
 
 ## Pre-flight checklist — run before delivering any PostgreSQL schema or query change
 
-- [ ] Every new foreign key has a supporting index
+- [ ] Each new foreign key has a supporting index, or a stated reason it doesn't need one
 - [ ] Index type matches the query pattern it's meant to serve (B-tree/GIN/BRIN/composite/partial)
-- [ ] Money uses `numeric`, timestamps use `timestamptz`, IDs use `bigint`
+- [ ] IDs, money and timestamps follow `postgres` §3 (identity by default or UUIDv7, `numeric`, `timestamptz`)
 - [ ] Any RLS policy wraps per-row function calls (`auth.uid()`, etc.) in a `SELECT`
 - [ ] Pagination on a potentially large result set uses a cursor, not `OFFSET`
 - [ ] `statement_timeout` and `idle_in_transaction_session_timeout` are set for production
