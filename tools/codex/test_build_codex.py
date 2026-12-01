@@ -168,6 +168,21 @@ def bash_blocks(markdown):
     return blocks
 
 
+def working_bash():
+    """Return a bash that actually runs, or None.
+
+    On a Windows runner, `bash` on Python's PATH can be System32's WSL launcher, which exits 1
+    with no output when no Linux distro is installed, so being on PATH proves nothing.
+    """
+    bash = shutil.which("bash")
+    if bash is None:
+        return None
+    probe = subprocess.run(
+        [bash, "-c", "exit 0"], capture_output=True, text=True, check=False
+    )
+    return bash if probe.returncode == 0 else None
+
+
 class GeneratedCostReportTests(unittest.TestCase):
     """The Codex cost report must read the file the Codex Stop hook writes, and run."""
 
@@ -190,10 +205,22 @@ class GeneratedCostReportTests(unittest.TestCase):
         for block in blocks:
             self.assertIn('".codex/metrics/costs.jsonl"', block)
             self.assertNotIn(".claude", block)
-            parsed = subprocess.run(
-                ["bash", "-n"], input=block, capture_output=True, text=True, check=False
+        bash = working_bash()
+        if bash is None:
+            self.skipTest(
+                "no working bash (e.g. the WSL launcher with no distro on Windows)"
             )
-            self.assertEqual(parsed.returncode, 0, parsed.stderr)
+        for block in blocks:
+            # Bytes, not text: text mode would turn "\n" into "\r\n" on Windows.
+            parsed = subprocess.run(
+                [bash, "-n"],
+                input=block.encode("utf-8"),
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(
+                parsed.returncode, 0, parsed.stderr.decode("utf-8", "replace")
+            )
             self.assert_node_parses(block)
 
     def assert_node_parses(self, block):
