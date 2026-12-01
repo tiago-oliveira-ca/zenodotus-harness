@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,94 @@ class GeneratedGateOneTests(unittest.TestCase):
         self.assertIn("provisional card", insight)
         self.assertIn("No user question remained", insight)
         self.assertNotIn("look them up in `agents/REGISTRY.md`", insight)
+
+
+def bash_blocks(markdown):
+    """Return the bodies of ```bash fenced blocks in a markdown document."""
+    blocks, current = [], None
+    for line in markdown.splitlines():
+        if current is None and line.strip() == "```bash":
+            current = []
+        elif current is not None and line.strip() == "```":
+            blocks.append("\n".join(current))
+            current = None
+        elif current is not None:
+            current.append(line)
+    return blocks
+
+
+def working_bash():
+    """Return a bash that actually runs, or None.
+
+    On a Windows runner, `bash` on Python's PATH can be System32's WSL launcher, which exits 1
+    with no output when no Linux distro is installed, so being on PATH proves nothing.
+    """
+    bash = shutil.which("bash")
+    if bash is None:
+        return None
+    probe = subprocess.run(
+        [bash, "-c", "exit 0"], capture_output=True, text=True, check=False
+    )
+    return bash if probe.returncode == 0 else None
+
+
+class GeneratedCostReportTests(unittest.TestCase):
+    """The Codex cost report must read the file the Codex Stop hook writes, and run."""
+
+    def test_generated_cost_report_reads_codex_metrics_and_parses(self):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            output = Path(temporary_dir) / "generated"
+            result = subprocess.run(
+                [sys.executable, str(MODULE_PATH), "--out", str(output)],
+                capture_output=True,
+                check=False,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = (
+                output / "skills" / "zeno-stack" / "zeno-cost-report" / "SKILL.md"
+            ).read_text(encoding="utf-8")
+
+        blocks = [b for b in bash_blocks(text) if "costs.jsonl" in b]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            self.assertIn('".codex/metrics/costs.jsonl"', block)
+            self.assertNotIn(".claude", block)
+        bash = working_bash()
+        if bash is None:
+            self.skipTest(
+                "no working bash (e.g. the WSL launcher with no distro on Windows)"
+            )
+        for block in blocks:
+            # Bytes, not text: text mode would turn "\n" into "\r\n" on Windows.
+            parsed = subprocess.run(
+                [bash, "-n"],
+                input=block.encode("utf-8"),
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(
+                parsed.returncode, 0, parsed.stderr.decode("utf-8", "replace")
+            )
+            self.assert_node_parses(block)
+
+    def assert_node_parses(self, block):
+        """`bash -n` only proves the quotes balance; parse the JS itself too."""
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node not installed")
+        start = block.index("node -e '") + len("node -e '")
+        script = block[start : block.rindex("'")]
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            path = Path(temporary_dir) / "report.js"
+            path.write_text(script, encoding="utf-8")
+            checked = subprocess.run(
+                [node, "--check", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
 
 
 if __name__ == "__main__":

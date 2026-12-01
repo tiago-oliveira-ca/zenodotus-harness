@@ -4,6 +4,21 @@ All notable changes to Zenodotus, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This repository starts from a single squashed commit,
 so earlier history is not listed.
 
+## 2026-12-01
+
+### Added
+- Codex Stop hook (`hooks/codex/zeno-cost-tracker.sh`): logs each Codex session's token use to
+  `~/.codex/metrics/costs.jsonl` for `zeno-cost-report`, built on the Stop payload observed from a
+  live Codex CLI 0.171 turn. Cost is filled in only for models with a sourced rate (`gpt-6.2-sol`
+  today); other models log their tokens with no cost instead of a guessed one. `install-codex.sh`
+  now installs and registers it.
+
+### Fixed
+- `/cost-report`'s summary command failed with a shell syntax error, so it never printed a report.
+- The Codex build of the cost report read `~/.claude/metrics` instead of `~/.codex/metrics`.
+- The cost report now lists sessions with no known rate on an `unpriced` line instead of counting
+  them as $0.
+
 ## 2026-11-18
 
 ### Added

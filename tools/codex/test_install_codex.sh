@@ -43,7 +43,8 @@ test ! -e "$TEST_HOME/skills/zeno/references/stale.md"
 test ! -e "$TEST_HOME/skills/obsolete-skill"
 test -f "$TEST_HOME/skills/.system/keep.txt"
 test -f "$TEST_HOME/skills/user-skill/keep.txt"
-test ! -e "$TEST_HOME/hooks/zeno-cost-tracker.sh"
+cmp -s "$REPO_ROOT/hooks/codex/zeno-cost-tracker.sh" "$TEST_HOME/hooks/zeno-cost-tracker.sh"
+test -x "$TEST_HOME/hooks/zeno-cost-tracker.sh"
 test -f "$TEST_HOME/hooks/zeno-session-start.sh"
 
 python3 - "$TEST_HOME/hooks.json" <<'PY'
@@ -60,7 +61,8 @@ commands = [
     for hook in entry.get("hooks", [])
 ]
 assert sum("zeno-session-start.sh" in command for command in commands) == 1
-assert not any("zeno-cost-tracker.sh" in command for command in commands)
+assert sum("zeno-cost-tracker.sh" in command for command in commands) == 1
+assert any("zeno-cost-tracker.sh" in h["command"] for e in data["hooks"]["Stop"] for h in e.get("hooks", []))
 assert sum("user-stop-hook.sh" in command for command in commands) == 1
 PY
 

@@ -120,9 +120,8 @@ fi
 # STORY-codex-hooks-port's Decisions log. Mirrors install.sh's idempotent JSON-merge pattern
 # (marker string in the command, never rewrite existing entries). Registers each event
 # independently, only when its own script actually exists under hooks/codex/ — STORY-codex-hooks-port
-# lands its two hooks incrementally (SessionStart's I/O contract is confirmed live; Stop's is still
-# blocked on Codex usage quota), so an all-or-nothing gate would either wire a hook whose script
-# doesn't exist yet or withhold a hook that's already verified and ready.
+# landed its two hooks incrementally (SessionStart confirmed live on 0.147.0, Stop on 0.171.0),
+# and the per-event gate keeps a removed script from leaving a dangling registration behind.
 HOOKS_JSON="$DEST/hooks.json"
 HOOKS_SRC_DIR="$SRC/hooks/codex"
 if [ -d "$HOOKS_SRC_DIR" ] && ls "$HOOKS_SRC_DIR"/*.sh >/dev/null 2>&1; then
