@@ -22,6 +22,18 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- The database reviewer agent no longer runs `EXPLAIN ANALYZE` unguarded: plain `EXPLAIN` by
+  default, `ANALYZE` only inside `BEGIN READ ONLY; … ROLLBACK;` on a non-production database, never
+  on production without your approval (`EXPLAIN ANALYZE` executes the statement — even a `SELECT`
+  can call `nextval`, lock rows or write through a CTE). `zeno-postgres-patterns` and the PostgreSQL
+  standard give the same rule.
+- The PostgreSQL standard is anchored to PostgreSQL 19, treats 15 as the oldest supported release,
+  and tells the agent to detect the server version and flag an end-of-life one.
+- `zeno-postgres-patterns` sets timeouts on the application role instead of cluster-wide, marks the
+  settings that need a restart (`max_connections`, `shared_preload_libraries` for
+  `pg_stat_statements`, `shared_buffers`), and defers IDs and money to the PostgreSQL standard.
+- `zeno-security-review`'s Row Level Security example forces RLS on the owner and says `auth.uid()`
+  is Supabase's helper.
 - `zeno-skill-comply`'s `check-order.py` no longer reports a pass for a rule it could not check: a
   rule without `:` or with an empty side now stops the run with exit code 2 (it used to be skipped,
   or match every call). It also accepts a plain list of calls, and `extract-trace.py` skips

@@ -12,11 +12,14 @@ description: >
 
 As an AI assistant, you must adhere strictly to the following PostgreSQL and data modeling best practices when generating, reviewing, or refactoring database schemas, migrations, and SQL code.
 
-Anchored to **PostgreSQL 18** (current stable as of writing). Version-gated features (`uuidv7()`,
-`VIRTUAL` generated columns, native temporal constraints, `OLD`/`NEW` in `RETURNING`, B-tree
-skip scan) are flagged inline with the version they need — everything else applies back through
-PG14. Re-verify version-specific claims against the docs for your installed minor release
-before treating them as current.
+Anchored to **PostgreSQL 19** (current major since 2026-11-19, per postgresql.org). Detect the project's server version
+first (`SHOW server_version;`, the Docker image tag, or the managed-service setting) and apply only
+features it supports. Version-gated features (`uuidv7()`, `VIRTUAL` generated columns, native
+temporal constraints, `OLD`/`NEW` in `RETURNING`, B-tree skip scan — all PostgreSQL 18+) are flagged
+inline with the version they need; anything not flagged assumes the oldest supported major, 15.
+A project on an end-of-life major (14 or older as of November 2026) gets that flagged as a finding:
+it receives no security fixes. Re-check https://www.postgresql.org/support/versioning/ when editing
+this paragraph, and verify version-specific claims against the docs for the installed minor release.
 
 For PL/pgSQL function/procedure/trigger internals (volatility, plan caching, exception-block
 subtransactions, dynamic SQL safety, `SECURITY DEFINER` hardening) and the full `ALTER TABLE`
@@ -111,7 +114,8 @@ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
 
 -- ✅ Option B: Native UUID v7 (Best for distributed systems, sequential-friendly)
 -- PostgreSQL 18+ has uuidv7() natively (uuidv4() is now an alias for gen_random_uuid());
--- on PG14-17, use the pg_uuidv7 extension instead
+-- on PG15-17, use the pg_uuidv7 extension where it is installable; on managed services that
+-- don't offer it, generate UUIDv7 values in the application instead
 id UUID NOT NULL DEFAULT uuidv7() PRIMARY KEY
 
 -- ❌ Wrong: UUID v4 as PK in high-insert tables — causes index bloat and page splits
@@ -392,7 +396,7 @@ SELECT * FROM users;
 ### Pagination
 
 ```sql
--- ✅ Keyset (cursor-based) pagination — O(1), performant at any offset
+-- ✅ Keyset (cursor-based) pagination — one index seek per page, so cost does not grow with page depth
 SELECT id, name, created_at
 FROM products
 WHERE created_at < $1   -- last seen created_at from previous page
@@ -662,16 +666,23 @@ FROM users WHERE id = $1;
 
 ### EXPLAIN ANALYZE
 
+`EXPLAIN ANALYZE` executes the statement, even a `SELECT` (`nextval`, `FOR UPDATE`, writable CTEs,
+volatile functions). Run it on a non-production database, never on production without the user's
+approval, and inside `BEGIN READ ONLY; … ROLLBACK;` for queries; plain `EXPLAIN` runs nothing.
+
 ```sql
--- ✅ Always analyze slow queries before adding indexes or rewriting
+-- ✅ Analyze slow queries before adding indexes or rewriting — read-only transaction
+BEGIN READ ONLY;
 EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
 SELECT u.email, COUNT(o.id) AS order_count
 FROM users u
 LEFT JOIN orders o ON o.user_id = u.id
 WHERE u.is_active = TRUE
 GROUP BY u.email;
+ROLLBACK;
 
--- ✅ Wrap DML with EXPLAIN ANALYZE in a transaction to avoid side effects
+-- ✅ DML: only on a disposable database, wrapped and rolled back. ROLLBACK still leaves sequence
+-- increments and any external effects of triggers.
 BEGIN;
 EXPLAIN ANALYZE UPDATE orders SET status = 'archived' WHERE created_at < NOW() - INTERVAL '1 year';
 ROLLBACK;

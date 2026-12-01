@@ -161,20 +161,30 @@ export async function deleteUser(userId: string, requesterId: string) {
 On Postgres/Supabase, push the same guarantee into the database with Row Level Security so a
 missed application-layer check isn't the only line of defense:
 
+`auth.uid()` below is Supabase's helper for the caller's id; on plain PostgreSQL use your own
+equivalent, e.g. `current_setting('app.user_id', true)::uuid` set per transaction by the application
+(the `true` makes an unset value NULL, so the policy fails closed instead of erroring). Wrapping the
+call in `(SELECT …)` lets the planner evaluate it once per query rather than per row. `FORCE` also
+binds migrations and backfills run as the table owner — run those as a role the policies allow, or
+one with `BYPASSRLS` used only for that job.
+
 ```sql
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;  -- otherwise the table owner bypasses every policy
 
-CREATE POLICY "Users view own data" ON users FOR SELECT USING (auth.uid() = id);
-CREATE POLICY "Users update own data" ON users FOR UPDATE USING (auth.uid() = id);
+CREATE POLICY "Users view own data" ON users FOR SELECT USING ((SELECT auth.uid()) = id);
+CREATE POLICY "Users update own data" ON users FOR UPDATE USING ((SELECT auth.uid()) = id);
 
 -- Multi-tenant variant: scope by tenant, derived server-side — never from client input
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;
 CREATE POLICY "Tenant isolation" ON orders FOR ALL
   USING (tenant_id = (SELECT tenant_id FROM memberships WHERE user_id = auth.uid()));
 ```
 
 - [ ] Tokens in `httpOnly` cookies, never `localStorage` (one instance of the broader rule: tokens never in web storage)
 - [ ] Authorization checked before every sensitive operation, not after
-- [ ] Row Level Security enabled where the database supports it — tenant-scoped, not just self-access
+- [ ] Row Level Security enabled (and forced, so the owner role is bound too) where the database supports it — tenant-scoped, not just self-access; roles with `BYPASSRLS` or superuser skip it, so the app never connects as one
 - [ ] Role-based access control implemented, not inferred from the UI hiding a button
 
 ## Authorization depth — IDOR / BOLA / BFLA / mass assignment
