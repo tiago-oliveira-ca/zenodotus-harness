@@ -11,6 +11,8 @@ description: >
   (accessibility, security, performance).
 ---
 
+<!-- untrusted-input: not-applicable — 'navigate to' describes manual test steps in a document; the skill reads no outside content -->
+
 # Software Test Specification (STS) Standards
 
 A **Software Test Specification (STS)** defines *what* will be tested and *how*. It ties requirements to detailed test designs, cases, and procedures, enabling systematic, repeatable testing with clear accountability. These standards follow **IEEE Std 829** and **ISO/IEC/IEEE 29119**.

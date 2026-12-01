@@ -12,6 +12,8 @@ description: >
   untangle coupling and special cases (/untangle), cost reporting, and model-tier routing.
 ---
 
+<!-- untrusted-input: not-applicable — dispatcher; it only routes to leaves, which carry their own rule -->
+
 # Zeno Stack Dispatcher — stack & domain coverage
 
 When a task needs stack-specific or cross-cutting domain guidance, identify the technology/domain

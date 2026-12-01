@@ -9,6 +9,8 @@ description: >
   coverage for React", "add accessibility assertions", "React Testing Library".
 ---
 
+<!-- untrusted-input: not-applicable — names Playwright for component tests the user writes; the skill drives no live pages -->
+
 # React Testing
 
 Behavior-focused testing for React components and hooks: what the user sees and does, not how

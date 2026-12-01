@@ -10,6 +10,8 @@ description: >
   tests pass", "is the bug fixed".
 ---
 
+<!-- untrusted-input: not-applicable — uses gh pr view only to confirm a PR's merge state, never its body or comments -->
+
 # Zeno Verify — evidence before claims
 
 This is Gate 4 of the zeno loop. Claiming something works without checking is not efficiency, it is

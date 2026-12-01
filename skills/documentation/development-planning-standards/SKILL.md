@@ -11,6 +11,8 @@ description: >
   development work.
 ---
 
+<!-- untrusted-input: not-applicable — names Jira as a planning tool; the skill writes documents and reads no tickets -->
+
 # Development Planning Standards
 
 Use this skill when turning a SAD component or FRD/NFR requirement into Epics, Stories, and
