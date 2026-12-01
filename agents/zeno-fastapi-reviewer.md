@@ -3,6 +3,12 @@ name: zeno-fastapi-reviewer
 description: Reviews FastAPI applications for async correctness, dependency injection, Pydantic schemas, security, OpenAPI quality, testing, and production readiness. Use when a change touches FastAPI routers, dependencies, middleware, or Pydantic models.
 tools: ["Read", "Grep", "Glob", "Bash"]
 model: sonnet
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "bash \"$HOME/.claude/hooks/zeno-advisor-guard.sh\""
 ---
 
 ## Prompt Defense Baseline

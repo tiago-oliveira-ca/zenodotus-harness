@@ -7,6 +7,13 @@ so earlier history is not listed.
 ## 2026-12-01
 
 ### Added
+- `hooks/zeno-advisor-guard.sh`: the eight read-only reviewer agents that can run shell commands
+  now carry a frontmatter `PreToolUse` hook that blocks commands changing git state (switch,
+  checkout, stash, reset, commit, push, rebase, branch/tag/worktree changes, and more) and commands
+  that move or delete files (`rm`, `mv`, `find -delete`), including inside `bash -c`, while allowing
+  tests, linters and read-only git. Before, only a written rule stopped them, and
+  one reviewer had already stashed in-progress work. Claude Code only; Codex agents have no
+  frontmatter.
 - Skills that read outside content (`zeno-deep-research`, `zeno-skill-scout`, `zeno-browser-qa`,
   `graphify`, `zeno-skill-stocktake`, `zeno-find-skills`, `zeno-github-ops`,
   `zeno-jira-structure-review`, `zeno-e2e-testing`, `zeno-skill-comply`) now carry an "Untrusted input" rule:
@@ -27,6 +34,9 @@ so earlier history is not listed.
   upgrade removes the copies it put in the old location, so only one copy loads (Codex had been
   reading a stale copy from `~/.agents/skills`). Generated skills name the new path, and the
   stocktake scripts scan it. Set `ZENO_AGENTS_SKILLS_DIR` to install elsewhere.
+- The installed global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) no longer carry
+  this checkout's companion-repository rule, which fired in unrelated repos. A test keeps local repo
+  paths out of them.
 - `graphify` reports when a graph was built and whether it came with the repo, and treats one it
   did not build in this session as advisory; impact analysis confirms a shared symbol's callers
   with grep before relying on such a graph.

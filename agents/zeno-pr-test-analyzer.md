@@ -3,6 +3,12 @@ name: zeno-pr-test-analyzer
 description: Review pull request test coverage quality and completeness, with emphasis on behavioral coverage and real bug prevention. Use on any PR whose diff adds or changes behavior, before merge, to judge whether its tests would catch real regressions.
 model: sonnet
 tools: [Read, Grep, Glob, Bash]
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "bash \"$HOME/.claude/hooks/zeno-advisor-guard.sh\""
 ---
 
 ## Prompt Defense Baseline

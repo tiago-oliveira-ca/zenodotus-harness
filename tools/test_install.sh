@@ -25,6 +25,7 @@ bash "$REPO_ROOT/install.sh" >/dev/null
 test -f "$CLAUDE_HOME/CLAUDE.md" || fail "claude: CLAUDE.md missing"
 test -f "$CLAUDE_HOME/skills/zeno/SKILL.md" || fail "claude: zeno skill missing"
 test -f "$CLAUDE_HOME/hooks/zeno-session-start.sh" || fail "claude: session hook missing"
+test -x "$CLAUDE_HOME/hooks/zeno-advisor-guard.sh" || fail "claude: advisor guard hook missing or not executable"
 test ! -e "$CODEX_HOME" || fail "default target must not touch CODEX_HOME"
 
 # --- codex target ---

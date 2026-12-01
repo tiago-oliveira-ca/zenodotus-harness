@@ -124,6 +124,18 @@ section, folding those in rather than repeating the same list twice under two he
   usually has uncommitted work in it (a reviewer that switches branches or stashes clobbers the
   caller's in-flight work). When using an isolated review copy, include the actual working-tree
   changes and untracked files. A worktree at HEAD alone omits that diff. Record what was reviewed.
+  **The prose limit is backed by a hook:** every Advisor that holds `Bash` carries this block in
+  its frontmatter, so Claude Code blocks mutating git commands and file-moving or -deleting commands (`rm`, `mv`, `find -delete`, …) before they run
+  (`tools/test_advisor_guard.py` fails if one is missing). Codex folds agents into skills without
+  frontmatter, so there the prose limit is the only control.
+  ```yaml
+  hooks:
+    PreToolUse:
+      - matcher: "Bash"
+        hooks:
+          - type: command
+            command: "bash \"$HOME/.claude/hooks/zeno-advisor-guard.sh\""
+  ```
 - **Owner agents** (resolvers, builders): `Read`, `Write`, `Edit`, `Bash`, `Grep`, `Glob` as needed
   by the domain — but still nothing broader than the domain requires (e.g. `zeno-doc-updater`
   doesn't need Bash access to arbitrary shell if its job is codemap/doc generation through named
@@ -194,6 +206,7 @@ This envelope adds no Authority tier and never authorizes integration.
       `agents/REGISTRY.md`.
 - [ ] `description` states domain + trigger in one sentence.
 - [ ] `tools` grants only what the stated Decision authority requires (Advisor = read-only).
+- [ ] An Advisor holding `Bash` carries the `zeno-advisor-guard.sh` PreToolUse hook in its frontmatter.
 - [ ] An Advisor holding `Bash` states the observation-only limit in `Constraints` — no branch
       switching, stash/reset/clean, commits, file mutation, or installs (read-only inspection and
       running the suite/linters are fine).
