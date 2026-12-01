@@ -44,7 +44,9 @@ class GraphProvenanceTests(unittest.TestCase):
         self.assertRegex(flat(IMPACT), r"(?i)not built in this session[^.]*grep")
 
 
-@unittest.skipIf(working("bash") is None or working("git") is None, "needs bash and git")
+@unittest.skipIf(
+    working("bash") is None or working("git") is None, "needs bash and git"
+)
 class PrecommitSnippetTests(unittest.TestCase):
     def test_snippet_is_fetch_free_and_nul_safe(self):
         snippet = precommit_snippet()
@@ -68,7 +70,6 @@ class PrecommitSnippetTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("a b.py", result.stdout + result.stderr)
         self.assertNotIn("No such file", result.stdout + result.stderr)
-
 
     @unittest.skipIf(working("ruff") is None, "needs ruff")
     def test_subdirectory_file_and_nothing_staged(self):
@@ -113,19 +114,27 @@ class SaveResultsTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(bad.returncode, 1)
-            self.assertEqual(results.read_text(encoding="utf-8"), '{"skills": {"a": 1}}')
-            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["results.json"])
+            self.assertEqual(
+                results.read_text(encoding="utf-8"), '{"skills": {"a": 1}}'
+            )
+            self.assertEqual(
+                sorted(p.name for p in Path(tmp).iterdir()), ["results.json"]
+            )
 
     def test_mode_and_progress_update_only_when_present(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = Path(tmp) / "results.json"
-            self.save(results, {"skills": {}, "mode": "full", "batch_progress": {"n": 1}})
+            self.save(
+                results, {"skills": {}, "mode": "full", "batch_progress": {"n": 1}}
+            )
             self.save(results, {"skills": {"b": {}}})
             data = json.loads(results.read_text(encoding="utf-8"))
             self.assertEqual(data["mode"], "full")
             self.assertEqual(data["batch_progress"], {"n": 1})
             self.save(results, {"skills": {}, "mode": "quick"})
-            self.assertEqual(json.loads(results.read_text(encoding="utf-8"))["mode"], "quick")
+            self.assertEqual(
+                json.loads(results.read_text(encoding="utf-8"))["mode"], "quick"
+            )
 
     def test_first_write_is_atomic(self):
         text = SAVE_RESULTS.read_text(encoding="utf-8")

@@ -53,8 +53,17 @@ import os
 import sys
 
 # Fields worth surfacing in the compact "detail" column, most informative first.
-SALIENT = ["skill", "subagent_type", "file_path", "command", "pattern", "path",
-           "description", "url", "prompt"]
+SALIENT = [
+    "skill",
+    "subagent_type",
+    "file_path",
+    "command",
+    "pattern",
+    "path",
+    "description",
+    "url",
+    "prompt",
+]
 
 
 def slug_for(project_dir):
@@ -73,7 +82,9 @@ def find_transcripts(project_dir, scope="all"):
     single opaque `Agent` tool call — useless for compliance work, whose whole point is to read
     what the subagent actually did. scope: "all" | "parent" | "subagents".
     """
-    folder = os.path.join(os.path.expanduser("~/.claude/projects"), slug_for(project_dir))
+    folder = os.path.join(
+        os.path.expanduser("~/.claude/projects"), slug_for(project_dir)
+    )
     if not os.path.isdir(folder):
         return []
     paths = []
@@ -115,7 +126,9 @@ def find_codex_transcripts(project_dir):
             path = os.path.join(dirpath, name)
             try:
                 with open(path, encoding="utf-8") as handle:
-                    for _ in range(5):        # session_meta is at the top; do not read the file
+                    for _ in range(
+                        5
+                    ):  # session_meta is at the top; do not read the file
                         line = handle.readline()
                         if not line:
                             break
@@ -184,17 +197,21 @@ def codex_timeline(transcript_path):
                 if isinstance(cmd, list):
                     # Codex wraps shell calls as ["/bin/zsh", "-lc", "<script>"]
                     cmd = cmd[-1] if cmd else ""
-                inp = {"command": cmd, "cwd": item.get("cwd", ""),
-                       "exit_code": item.get("exit_code")}
+                inp = {
+                    "command": cmd,
+                    "cwd": item.get("cwd", ""),
+                    "exit_code": item.get("exit_code"),
+                }
                 detail = f"command={' '.join(str(cmd).split())[:160]}"
             elif kind == "FileChange":
                 changed = list((item.get("changes") or {}).keys())
-                inp = {"file_path": changed[0] if changed else "",
-                       "changes": changed}
+                inp = {"file_path": changed[0] if changed else "", "changes": changed}
                 detail = f"file_path={changed[0][:160]}" if changed else "file_path="
             else:
-                continue                      # Reasoning/AgentMessage/UserMessage are not tool calls
-            calls.append({"n": len(calls) + 1, "name": kind, "detail": detail, "input": inp})
+                continue  # Reasoning/AgentMessage/UserMessage are not tool calls
+            calls.append(
+                {"n": len(calls) + 1, "name": kind, "detail": detail, "input": inp}
+            )
     return calls
 
 
@@ -225,12 +242,14 @@ def timeline(transcript_path):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     inp = block.get("input") or {}
-                    calls.append({
-                        "n": len(calls) + 1,
-                        "name": block.get("name", "?"),
-                        "detail": detail_for(inp),
-                        "input": inp,
-                    })
+                    calls.append(
+                        {
+                            "n": len(calls) + 1,
+                            "name": block.get("name", "?"),
+                            "detail": detail_for(inp),
+                            "input": inp,
+                        }
+                    )
     return calls
 
 
@@ -241,8 +260,12 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--index", type=int, default=0)
     parser.add_argument("--host", choices=("auto", "claude", "codex"), default="auto")
-    parser.add_argument("--scope", choices=("all", "parent", "subagents"), default="all",
-                        help="Claude only: which transcripts to consider (default all).")
+    parser.add_argument(
+        "--scope",
+        choices=("all", "parent", "subagents"),
+        default="all",
+        help="Claude only: which transcripts to consider (default all).",
+    )
     parser.add_argument("--json", dest="as_json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -267,24 +290,33 @@ def main(argv=None):
             if found:
                 host = "codex"
         if not found:
-            print(f"no transcripts for {args.project_dir} "
-                  f"(Claude: ~/.claude/projects/{slug_for(args.project_dir)}; "
-                  f"Codex: {codex_home()}/sessions/**/rollout-*.jsonl matching that cwd)",
-                  file=sys.stderr)
+            print(
+                f"no transcripts for {args.project_dir} "
+                f"(Claude: ~/.claude/projects/{slug_for(args.project_dir)}; "
+                f"Codex: {codex_home()}/sessions/**/rollout-*.jsonl matching that cwd)",
+                file=sys.stderr,
+            )
             return 1
         if args.list:
             for i, p in enumerate(found):
-                kind = "subagent" if (host == "claude" and is_subagent(p)) else "session "
+                kind = (
+                    "subagent" if (host == "claude" and is_subagent(p)) else "session "
+                )
                 print(f"{i}: [{kind}] {p}")
             return 0
         if args.index >= len(found):
-            print(f"--index {args.index} out of range ({len(found)} transcripts)", file=sys.stderr)
+            print(
+                f"--index {args.index} out of range ({len(found)} transcripts)",
+                file=sys.stderr,
+            )
             return 2
         path = found[args.index]
 
     calls = codex_timeline(path) if host == "codex" else timeline(path)
     if args.as_json:
-        json.dump({"transcript": path, "host": host, "calls": calls}, sys.stdout, indent=1)
+        json.dump(
+            {"transcript": path, "host": host, "calls": calls}, sys.stdout, indent=1
+        )
         print()
     else:
         print(f"# {path}  [{host}]")

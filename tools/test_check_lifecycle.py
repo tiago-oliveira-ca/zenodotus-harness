@@ -78,9 +78,7 @@ class LifecycleCliTests(unittest.TestCase):
                 "- **Done looks like:** Accepted behavior is observed.\n\n"
             )
         outcome = (
-            "Delivered and verified accepted behavior."
-            if status == "closed"
-            else ""
+            "Delivered and verified accepted behavior." if status == "closed" else ""
         )
         path.write_text(
             f"# {kind}: {slug}\n\n"
@@ -117,9 +115,7 @@ class LifecycleCliTests(unittest.TestCase):
             "- [x] TASK-docs [documentation] -> `../tasks/TASK-docs.md`\n",
         )
 
-    def run_card(
-        self, path: Path, *arguments: str
-    ) -> subprocess.CompletedProcess:
+    def run_card(self, path: Path, *arguments: str) -> subprocess.CompletedProcess:
         """Invoke the CLI without a shell or bytecode writes."""
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         return subprocess.run(
@@ -159,9 +155,7 @@ class LifecycleCliTests(unittest.TestCase):
         self.assert_result(path, "blocked", "--gate", "review")
 
     def test_closed_story_and_children_pass_review(self) -> None:
-        self.assert_result(
-            self.story("closed", evidence()), "pass", "--gate", "review"
-        )
+        self.assert_result(self.story("closed", evidence()), "pass", "--gate", "review")
 
     def test_required_nonpassing_evidence_prevents_review(self) -> None:
         for state, verdict in [
@@ -182,19 +176,13 @@ class LifecycleCliTests(unittest.TestCase):
         self.assert_result(self.card(proof=proof), "pass", "--gate", "review")
 
     def test_not_applicable_needs_a_reason(self) -> None:
-        self.assert_result(
-            self.card(proof=evidence(result="not_applicable")), "fail"
-        )
-        proof = evidence(
-            result="not_applicable", extra="- Reason: Scope excludes it."
-        )
+        self.assert_result(self.card(proof=evidence(result="not_applicable")), "fail")
+        proof = evidence(result="not_applicable", extra="- Reason: Scope excludes it.")
         self.assert_result(self.card(proof=proof), "pass", "--gate", "review")
 
     def test_independent_review_cannot_be_assumed(self) -> None:
         path = self.card(proof=evidence())
-        self.assert_result(
-            path, "blocked", "--gate", "review", "--require-review"
-        )
+        self.assert_result(path, "blocked", "--gate", "review", "--require-review")
         path.write_text(
             path.read_text().replace(
                 "## Decisions",
@@ -202,9 +190,7 @@ class LifecycleCliTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        self.assert_result(
-            path, "pass", "--gate", "review", "--require-review"
-        )
+        self.assert_result(path, "pass", "--gate", "review", "--require-review")
 
     def test_not_applicable_review_is_not_completed_independent_review(
         self,
@@ -269,9 +255,7 @@ class LifecycleCliTests(unittest.TestCase):
 
     def test_invalid_result_and_status_fail(self) -> None:
         self.assert_result(self.card(status="approved"), "fail")
-        self.assert_result(
-            self.card(proof=evidence(result="probably")), "fail"
-        )
+        self.assert_result(self.card(proof=evidence(result="probably")), "fail")
 
     def test_closed_card_requires_proof_and_outcome(self) -> None:
         self.assert_result(self.card(status="closed"), "blocked")
@@ -328,9 +312,7 @@ class LifecycleCliTests(unittest.TestCase):
 
     def test_indented_code_cannot_supply_proof_fields(self) -> None:
         record = evidence().splitlines()
-        proof = (
-            record[0] + "\n" + "\n".join("    " + line for line in record[1:])
-        )
+        proof = record[0] + "\n" + "\n".join("    " + line for line in record[1:])
         self.assert_result(self.card(proof=proof), "fail", "--gate", "review")
 
     def test_comment_openers_inside_examples_do_not_hide_real_metadata(
@@ -387,9 +369,7 @@ class LifecycleCliTests(unittest.TestCase):
 
     def test_fenced_proof_cannot_satisfy_review(self) -> None:
         proof = f"```markdown\n{evidence()}\n```"
-        self.assert_result(
-            self.card(proof=proof), "blocked", "--gate", "review"
-        )
+        self.assert_result(self.card(proof=proof), "blocked", "--gate", "review")
 
     def test_missing_child_is_blocked(self) -> None:
         path = self.story()
@@ -473,19 +453,13 @@ class LifecycleCliTests(unittest.TestCase):
 
     def test_required_fail_takes_precedence_over_blocked(self) -> None:
         proof = evidence("E-failed", "fail") + evidence("E-missing", "not_run")
-        report = self.assert_result(
-            self.card(proof=proof), "fail", "--gate", "review"
-        )
-        self.assertTrue(
-            any(i["result"] == "blocked" for i in report["findings"])
-        )
+        report = self.assert_result(self.card(proof=proof), "fail", "--gate", "review")
+        self.assertTrue(any(i["result"] == "blocked" for i in report["findings"]))
 
     def test_required_blocker_remains_until_explicitly_superseded(
         self,
     ) -> None:
-        proof = evidence(
-            "E-blocker", "blocked", claim="Required review is complete."
-        )
+        proof = evidence("E-blocker", "blocked", claim="Required review is complete.")
         proof += evidence("E-unrelated", claim="Behavioral tests pass.")
         self.assert_result(
             self.card(proof=proof),
@@ -532,9 +506,7 @@ class LifecycleCliTests(unittest.TestCase):
     def test_source_templates_provide_required_sections(self) -> None:
         for kind in CARD_TYPES:
             template = (
-                REPOSITORY
-                / "skills/zeno/references"
-                / f"{kind.lower()}-template.md"
+                REPOSITORY / "skills/zeno/references" / f"{kind.lower()}-template.md"
             )
             text = template.read_text(encoding="utf-8")
             with self.subTest(kind=kind):
@@ -571,14 +543,10 @@ class LifecycleCliTests(unittest.TestCase):
     def test_review_requirement_applies_only_to_selected_root(self) -> None:
         proof = evidence("E-review", kind="review")
         path = self.story(proof=proof)
-        self.assert_result(
-            path, "pass", "--gate", "review", "--require-review"
-        )
+        self.assert_result(path, "pass", "--gate", "review", "--require-review")
 
     def test_require_review_also_checks_open_structural_card(self) -> None:
-        self.assert_result(
-            self.card(proof=evidence()), "blocked", "--require-review"
-        )
+        self.assert_result(self.card(proof=evidence()), "blocked", "--require-review")
 
     def test_metadata_duplicates_and_invalid_dates_fail(self) -> None:
         for replacement in [
@@ -587,9 +555,7 @@ class LifecycleCliTests(unittest.TestCase):
         ]:
             path = self.card()
             path.write_text(
-                path.read_text().replace(
-                    "**Owner:** contributor", replacement
-                ),
+                path.read_text().replace("**Owner:** contributor", replacement),
                 encoding="utf-8",
             )
             with self.subTest(replacement=replacement):
@@ -684,9 +650,7 @@ class LifecycleCliTests(unittest.TestCase):
             timeout=60,
             check=False,
         )
-        self.assertEqual(
-            install.returncode, 0, install.stderr or install.stdout
-        )
+        self.assertEqual(install.returncode, 0, install.stderr or install.stdout)
         for target in (claude_root, codex_root):
             checker = target / "skills/zeno/scripts/check_lifecycle.py"
             with self.subTest(target=target.name):
@@ -773,9 +737,7 @@ class BoardBudgetTests(unittest.TestCase):
             "Next step": {"next": "step\n" * 4},
             "Decisions": {"decisions": many},
             "Proof": {"proof": many},
-            "Epics / Features": {
-                "index": "- [ ] STORY-a\n- [x] STORY-old → archive\n"
-            },
+            "Epics / Features": {"index": "- [ ] STORY-a\n- [x] STORY-old → archive\n"},
             "Closed column": {
                 "kanban": (
                     "| Backlog | Development | Testing | Closed |\n"
@@ -788,9 +750,7 @@ class BoardBudgetTests(unittest.TestCase):
         for name, override in cases.items():
             with self.subTest(budget=name):
                 messages = self.check(self.board(**override), "fail")
-                self.assertTrue(
-                    any(name in message for message in messages), messages
-                )
+                self.assertTrue(any(name in message for message in messages), messages)
 
     def test_entry_continuation_lines_count_once(self) -> None:
         wrapped = "".join(
@@ -809,12 +769,8 @@ class SafeCardReadTests(unittest.TestCase):
         self.folder = self.root / "docs"
         self.folder.mkdir(parents=True)
         self.path = self.folder / "TASK-read.md"
-        self.path.write_text(
-            "# Task: read\n**Goal:** inside\n", encoding="utf-8"
-        )
-        spec = importlib.util.spec_from_file_location(
-            "lifecycle_read_test", CHECKER
-        )
+        self.path.write_text("# Task: read\n**Goal:** inside\n", encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("lifecycle_read_test", CHECKER)
         assert spec is not None and spec.loader is not None
         self.checker = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = self.checker
@@ -902,9 +858,9 @@ class SafeCardReadTests(unittest.TestCase):
             return original_open(path, flags, mode, dir_fd=dir_fd)
 
         validator = self.checker.Validator(self.root, None, False)
-        with mock.patch.object(
-            self.checker, "ANCHORED_READ", False
-        ), mock.patch.object(self.checker.os, "open", open_different_file):
+        with mock.patch.object(self.checker, "ANCHORED_READ", False), mock.patch.object(
+            self.checker.os, "open", open_different_file
+        ):
             card = validator.read(self.path)
         self.assertIsNone(card)
         self.assertTrue(validator.findings)
