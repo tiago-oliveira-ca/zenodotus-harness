@@ -179,9 +179,7 @@ def fields(text: str) -> tuple[dict[str, str], list[str]]:
 def read_card_text(path: Path, root: Path) -> str:
     """Read a regular card with anchored or identity-checked file access."""
     path.relative_to(root)
-    flags = (
-        os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-    )
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     snapshots: list[tuple[Path, os.stat_result]] = []
     if ANCHORED_READ:
         directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -191,9 +189,7 @@ def read_card_text(path: Path, root: Path) -> str:
                 opened = os.open(component, directory_flags, dir_fd=directory)
                 os.close(directory)
                 directory = opened
-            descriptor = os.open(
-                path.name, flags | os.O_NOFOLLOW, dir_fd=directory
-            )
+            descriptor = os.open(path.name, flags | os.O_NOFOLLOW, dir_fd=directory)
         finally:
             os.close(directory)
     else:
@@ -215,9 +211,7 @@ def read_card_text(path: Path, root: Path) -> str:
                 for part, before in snapshots
             ):
                 raise ValueError("Card path identity changed before reading.")
-        with os.fdopen(
-            descriptor, "r", encoding="utf-8", closefd=False
-        ) as stream:
+        with os.fdopen(descriptor, "r", encoding="utf-8", closefd=False) as stream:
             return stream.read()
     finally:
         os.close(descriptor)
@@ -226,9 +220,7 @@ def read_card_text(path: Path, root: Path) -> str:
 class Validator:
     """Validate one explicit hierarchy, keeping every read inside its root."""
 
-    def __init__(
-        self, root: Path, gate: str | None, require_review: bool
-    ) -> None:
+    def __init__(self, root: Path, gate: str | None, require_review: bool) -> None:
         """Configure the read boundary and selected metadata checks."""
         self.root = root
         self.gate = gate
@@ -239,9 +231,7 @@ class Validator:
 
     def issue(self, path: Path, result: str, message: str) -> None:
         """Preserve failures and blocked requirements in discovery order."""
-        self.findings.append(
-            {"path": str(path), "result": result, "message": message}
-        )
+        self.findings.append({"path": str(path), "result": result, "message": message})
 
     def resolve(self, path: Path, declared_by: Path) -> Path | None:
         """Resolve symlinks and refuse paths outside the selected root."""
@@ -271,21 +261,15 @@ class Validator:
             self.issue(path, "blocked", "Card is unavailable: " + str(error))
             return None
 
-        filename = re.fullmatch(
-            r"(EPIC|FEAT|STORY|TASK|SUBTASK)-(.+)\.md", path.name
-        )
+        filename = re.fullmatch(r"(EPIC|FEAT|STORY|TASK|SUBTASK)-(.+)\.md", path.name)
         kind = CARD_TYPES[filename.group(1)] if filename else None
         if kind is None:
-            self.issue(
-                path, "fail", "Filename must identify a supported card type."
-            )
+            self.issue(path, "fail", "Filename must identify a supported card type.")
         titles = re.findall(r"^# ([^\n]+)$", text, flags=re.MULTILINE)
         if len(titles) != 1 or not re.fullmatch(
             re.escape(kind or "") + r":\s*\S.*", titles[0] if titles else ""
         ):
-            self.issue(
-                path, "fail", "Card header must match its filename type."
-            )
+            self.issue(path, "fail", "Card header must match its filename type.")
 
         chunks = re.split(r"^## ([^\n]+)\s*$", text, flags=re.MULTILINE)
         metadata, duplicates = fields(chunks[0])
@@ -293,9 +277,7 @@ class Validator:
             self.issue(path, "fail", "Duplicate metadata field: " + field)
         sections = {}
         for index in range(1, len(chunks), 2):
-            name = re.sub(
-                r"(?:\s+\([^)]*\))+$", "", chunks[index].strip().lower()
-            )
+            name = re.sub(r"(?:\s+\([^)]*\))+$", "", chunks[index].strip().lower())
             if name in sections:
                 self.issue(path, "fail", "Duplicate section: " + name)
             sections[name] = chunks[index + 1]
@@ -327,9 +309,7 @@ class Validator:
                 raise ValueError("Expected YYYY-MM-DD")
             date.fromisoformat(updated)
         except ValueError:
-            self.issue(
-                card.path, "fail", "Updated must be a valid YYYY-MM-DD date."
-            )
+            self.issue(card.path, "fail", "Updated must be a valid YYYY-MM-DD date.")
         for name in ("Decisions", "Proof", "Outcome"):
             if card.section(name) is None:
                 self.issue(card.path, "fail", "Missing section: " + name)
@@ -356,13 +336,9 @@ class Validator:
         if card.kind in {"Task", "SubTask"} and not meaningful(
             card.section("Description") or ""
         ):
-            self.issue(
-                card.path, "fail", "Route needs a concrete Description."
-            )
+            self.issue(card.path, "fail", "Route needs a concrete Description.")
         if card.kind == "Feature":
-            domain, duplicates = fields(
-                card.section("Domain & Architecture") or ""
-            )
+            domain, duplicates = fields(card.section("Domain & Architecture") or "")
             for name in duplicates:
                 self.issue(card.path, "fail", "Duplicate DDD field: " + name)
             for name in (
@@ -380,13 +356,9 @@ class Validator:
         if card.kind != "Story":
             return
         if not meaningful(card.section("Acceptance criteria") or ""):
-            self.issue(
-                card.path, "fail", "Story route needs Acceptance criteria."
-            )
+            self.issue(card.path, "fail", "Story route needs Acceptance criteria.")
         scenarios = card.section("Scenarios") or ""
-        examples = re.split(
-            r"^### Scenario:\s*.+$", scenarios, flags=re.MULTILINE
-        )[1:]
+        examples = re.split(r"^### Scenario:\s*.+$", scenarios, flags=re.MULTILINE)[1:]
         if not examples:
             self.issue(
                 card.path,
@@ -418,14 +390,10 @@ class Validator:
         for index in range(1, len(chunks), 2):
             identifier = chunks[index].strip()
             if not EVIDENCE_ID.fullmatch(identifier):
-                self.issue(
-                    card.path, "fail", "Invalid evidence ID: " + identifier
-                )
+                self.issue(card.path, "fail", "Invalid evidence ID: " + identifier)
                 continue
             if identifier in records:
-                self.issue(
-                    card.path, "fail", "Duplicate evidence ID: " + identifier
-                )
+                self.issue(card.path, "fail", "Duplicate evidence ID: " + identifier)
             record, duplicates = fields(chunks[index + 1])
             records[identifier] = record
             for name in duplicates:
@@ -436,9 +404,7 @@ class Validator:
                 )
             for name in REQUIRED_PROOF_FIELDS:
                 if not meaningful(record.get(name, "")):
-                    self.issue(
-                        card.path, "fail", identifier + " needs field: " + name
-                    )
+                    self.issue(card.path, "fail", identifier + " needs field: " + name)
             for name, choices in (
                 ("required", {"yes", "no"}),
                 ("kind", {"check", "review"}),
@@ -499,9 +465,7 @@ class Validator:
             for identifier, record in records.items()
             if identifier not in superseded
         ]
-        required = [
-            record for record in current if record.get("required") == "yes"
-        ]
+        required = [record for record in current if record.get("required") == "yes"]
         if not required:
             self.issue(
                 card.path,
@@ -520,10 +484,7 @@ class Validator:
                 self.issue(
                     card.path,
                     "blocked",
-                    "Required evidence is "
-                    + result
-                    + ": "
-                    + record.get("claim", ""),
+                    "Required evidence is " + result + ": " + record.get("claim", ""),
                 )
         if require_review and not any(
             record.get("kind") == "review" and record.get("result") == "pass"
@@ -532,8 +493,7 @@ class Validator:
             self.issue(
                 card.path,
                 "blocked",
-                "Independent review needs a current required "
-                "passing review record.",
+                "Independent review needs a current required passing review record.",
             )
 
     def children(self, card: Card) -> list[tuple[str, Path, str]]:
@@ -553,9 +513,7 @@ class Validator:
                 self.issue(
                     card.path,
                     "fail",
-                    "Route needs linked checkbox entries in "
-                    + section_name
-                    + ".",
+                    "Route needs linked checkbox entries in " + section_name + ".",
                 )
             if (
                 card.kind == "Story"
@@ -577,8 +535,7 @@ class Validator:
                 self.issue(
                     card.path,
                     "fail",
-                    "Each child checkbox needs exactly one relative "
-                    "Markdown target.",
+                    "Each child checkbox needs exactly one relative Markdown target.",
                 )
                 continue
             target = paths[0]
@@ -610,9 +567,7 @@ class Validator:
             and expected_kind is not None
             and card.kind != expected_kind
         ):
-            self.issue(
-                path, "fail", "Parent requires a " + expected_kind + " child."
-            )
+            self.issue(path, "fail", "Parent requires a " + expected_kind + " child.")
             return card
         if card is None:
             card = self.read(path)
@@ -660,9 +615,7 @@ def check_card(
     """Return a read-only integrity report for a card and explicit children."""
     path = Path(path).absolute()
     if root is None:
-        root = next(
-            (parent for parent in path.parents if parent.name == ".zeno"), None
-        )
+        root = next((parent for parent in path.parents if parent.name == ".zeno"), None)
     if root is None:
         return {
             "result": "fail",
@@ -703,11 +656,7 @@ def check_card(
         validator.visit(selected, is_root=True)
     results = {finding["result"] for finding in validator.findings}
     result = (
-        "fail"
-        if "fail" in results
-        else "blocked"
-        if "blocked" in results
-        else "pass"
+        "fail" if "fail" in results else "blocked" if "blocked" in results else "pass"
     )
     return {
         "result": result,
@@ -763,12 +712,9 @@ def check_board(path: Path) -> Report:
             f"size {size} bytes exceeds {BOARD_BUDGETS['bytes']}; move "
             "closed history to docs/archive/core-history.md."
         )
-    chunks = re.split(
-        r"^## ([^\n]+)\s*$", visible_markdown(raw), flags=re.MULTILINE
-    )
+    chunks = re.split(r"^## ([^\n]+)\s*$", visible_markdown(raw), flags=re.MULTILINE)
     sections = {
-        chunks[i].strip().lower(): chunks[i + 1]
-        for i in range(1, len(chunks), 2)
+        chunks[i].strip().lower(): chunks[i + 1] for i in range(1, len(chunks), 2)
     }
 
     def lines(text: str) -> list[str]:
@@ -798,15 +744,9 @@ def check_board(path: Path) -> Report:
                     "item(s); move them to docs/archive/core-history.md."
                 )
         if title.startswith("kanban"):
-            rows = [
-                line
-                for line in body.splitlines()
-                if line.strip().startswith("|")
-            ]
+            rows = [line for line in body.splitlines() if line.strip().startswith("|")]
             for row in rows[2:]:
-                cells = [
-                    cell.strip() for cell in row.strip().strip("|").split("|")
-                ]
+                cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
                 if len(cells) >= 4 and CARD_ID.search(cells[3]):
                     issue(
                         "Kanban Closed column lists card ids; keep a count "
@@ -851,9 +791,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         choices=("route", "review"),
         help="additional gate checks (default structural)",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="emit a JSON report"
-    )
+    parser.add_argument("--json", action="store_true", help="emit a JSON report")
     parser.add_argument(
         "--require-review",
         action="store_true",
@@ -873,10 +811,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print(report["scope"])
         print(report["path_safety"])
         for finding in report["findings"]:
-            print(
-                f"{finding['result']}: {finding['path']} "
-                f"— {finding['message']}"
-            )
+            print(f"{finding['result']}: {finding['path']} — {finding['message']}")
     return {"pass": 0, "fail": 1, "blocked": 2}[report["result"]]
 
 

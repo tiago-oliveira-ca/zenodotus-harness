@@ -20,9 +20,8 @@ import os
 import pathlib
 import shutil
 import sys
-from typing import TypedDict
-
 import tomllib
+from typing import TypedDict
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FOLD_MAP_PATH = ROOT / "tools" / "codex" / "fold-map.toml"
@@ -158,7 +157,9 @@ def fold_one(
     if not target.exists():
         report["missing_targets"].append(target_rel)
         return
-    body = apply_class_a(strip_frontmatter(src_path.read_text(encoding="utf-8"))).strip()
+    body = apply_class_a(
+        strip_frontmatter(src_path.read_text(encoding="utf-8"))
+    ).strip()
     section = f"\n\n## {section_title}\n\n{prefix}{body}\n"
     with open(target, "a", encoding="utf-8", newline="\n") as f:
         f.write(section)

@@ -14,6 +14,9 @@ lose nothing.
    - `graphify query "who calls X / what depends on X"` — callers and dependents.
    - `graphify path "X" "Y"` — how two symbols connect; trace a data path.
    - The `graphify` skill's fast path already answers NL codebase questions from the graph without a rebuild.
+   - A graph not built in this session (committed with the repo, or older than recent changes) is
+     advisory: before relying on it for a shared or public symbol, confirm its callers with grep
+     (step 3). A cloned repo can ship a graph that hides callers, and a stale one simply misses them.
 2. **else `docs/CODEMAPS/` exists** → read the relevant codemap: the `route → controller → service →
    repo` chains and per-module Exports/Dependencies tables give the blast radius in prose.
 3. **else** → structural grep: the symbol's definition, everything that imports it, and its call sites.

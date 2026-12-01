@@ -18,7 +18,9 @@ class TestPruneLeafTests(unittest.TestCase):
 
     def test_leaf_states_the_rule_and_the_rubric(self) -> None:
         leaf = read(self.LEAF)
-        self.assertIn("KEEP A TEST ONLY IF IT CAN FAIL WHEN INTENDED BEHAVIOR BREAKS", leaf)
+        self.assertIn(
+            "KEEP A TEST ONLY IF IT CAN FAIL WHEN INTENDED BEHAVIOR BREAKS", leaf
+        )
         for dependency in ("the past", "nothing", "the implementation", "a duplicate"):
             self.assertIn(dependency, leaf)
         self.assertIn("mutation check", leaf)
@@ -27,8 +29,14 @@ class TestPruneLeafTests(unittest.TestCase):
     def test_leaf_has_both_enforcement_sections_last(self) -> None:
         text = (ROOT / self.LEAF).read_text(encoding="utf-8")
         self.assertIn("## Anti-pattern quick reference", text)
-        last_heading = [line for line in text.splitlines() if line.startswith("## ")][-1]
-        self.assertTrue(last_heading.startswith("## Pre-flight checklist — run before delivering any"))
+        last_heading = [line for line in text.splitlines() if line.startswith("## ")][
+            -1
+        ]
+        self.assertTrue(
+            last_heading.startswith(
+                "## Pre-flight checklist — run before delivering any"
+            )
+        )
 
     def test_dispatcher_command_and_codex_fold_register_it(self) -> None:
         self.assertIn("`zeno-test-prune/SKILL.md`", read("skills/zeno-stack/SKILL.md"))
@@ -41,7 +49,9 @@ class TestPruneLeafTests(unittest.TestCase):
     def test_testing_leaves_point_back(self) -> None:
         for leaf in ("zeno-python-testing", "zeno-react-testing", "zeno-e2e-testing"):
             with self.subTest(leaf=leaf):
-                self.assertIn("zeno-test-prune", read(f"skills/zeno-stack/{leaf}/SKILL.md"))
+                self.assertIn(
+                    "zeno-test-prune", read(f"skills/zeno-stack/{leaf}/SKILL.md")
+                )
 
 
 class UntangleLeafTests(unittest.TestCase):
@@ -62,8 +72,14 @@ class UntangleLeafTests(unittest.TestCase):
     def test_leaf_has_both_enforcement_sections_last(self) -> None:
         text = (ROOT / self.LEAF).read_text(encoding="utf-8")
         self.assertIn("## Anti-pattern quick reference", text)
-        last_heading = [line for line in text.splitlines() if line.startswith("## ")][-1]
-        self.assertTrue(last_heading.startswith("## Pre-flight checklist — run before delivering any"))
+        last_heading = [line for line in text.splitlines() if line.startswith("## ")][
+            -1
+        ]
+        self.assertTrue(
+            last_heading.startswith(
+                "## Pre-flight checklist — run before delivering any"
+            )
+        )
 
     def test_command_is_user_only_and_folded(self) -> None:
         command = (ROOT / "commands/untangle.md").read_text(encoding="utf-8")
@@ -78,7 +94,9 @@ class UntangleLeafTests(unittest.TestCase):
         dispatcher = read("skills/zeno-stack/SKILL.md")
         self.assertIn("`zeno-untangle/SKILL.md`", dispatcher)
         self.assertIn("/untangle", dispatcher)
-        self.assertIn("zeno-untangle", read("skills/zeno-stack/zeno-refactor-cleanup/SKILL.md"))
+        self.assertIn(
+            "zeno-untangle", read("skills/zeno-stack/zeno-refactor-cleanup/SKILL.md")
+        )
         self.assertIn("zeno-refactor-cleanup", read(self.LEAF))
         self.assertIn("zeno-test-prune", read(self.LEAF))
 
@@ -101,14 +119,24 @@ class LoopIntegrationTests(unittest.TestCase):
         self.assertIn("recorded mutation check", tdd)
 
     def test_feature_template_has_an_optional_findings_section(self) -> None:
-        template = (ROOT / "skills/zeno/references/feature-template.md").read_text(encoding="utf-8")
+        template = (ROOT / "skills/zeno/references/feature-template.md").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("## Findings", template)
         self.assertIn("## Findings", read(self.UNTANGLE))
 
     def test_untangle_states_how_it_fits_each_gate(self) -> None:
         leaf = read(self.UNTANGLE)
-        for phrase in ("reopens Gate 2", "follow-up Feature", "Full council", "Epic",
-                       "BREAKING API CHANGE", "zeno-ddd", "WIP limit 1", "Behavior-preserving Tasks"):
+        for phrase in (
+            "reopens Gate 2",
+            "follow-up Feature",
+            "Full council",
+            "Epic",
+            "BREAKING API CHANGE",
+            "zeno-ddd",
+            "WIP limit 1",
+            "Behavior-preserving Tasks",
+        ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, leaf)
 

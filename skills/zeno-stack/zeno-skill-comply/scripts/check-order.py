@@ -66,7 +66,9 @@ def matches(call, name, needle):
         return False
     if needle is None:
         return True
-    haystack = (call.get("detail", "") + " " + json.dumps(call.get("input", ""))).lower()
+    haystack = (
+        call.get("detail", "") + " " + json.dumps(call.get("input", ""))
+    ).lower()
     return needle in haystack
 
 
@@ -93,8 +95,10 @@ def main(argv=None):
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        print(f"could not read trace JSON ({exc}) — pipe `extract-trace.py --json` in",
-              file=sys.stderr)
+        print(
+            f"could not read trace JSON ({exc}) — pipe `extract-trace.py --json` in",
+            file=sys.stderr,
+        )
         return 2
 
     bad = [(rule, rule_error(rule)) for rule in args.rules if rule_error(rule)]
@@ -115,15 +119,23 @@ def main(argv=None):
         if after is None:
             verdict, note = "N/A ", f"'{after_m}' never occurred"
         elif before is None:
-            verdict, note = "FAIL", f"'{before_m}' never occurred, but '{after_m}' did (@{after})"
+            verdict, note = (
+                "FAIL",
+                f"'{before_m}' never occurred, but '{after_m}' did (@{after})",
+            )
             failed = True
         elif before == after:
             # One call satisfied both sides — the matchers don't discriminate, so there is
             # no ordering to judge. Reporting this as FAIL would be a confident wrong verdict
             # (a substring like "test" also matches any path containing it).
-            verdict, note = "AMBIG", (f"both sides matched the same call @{before} — "
-                                      f"narrow one matcher (needles are substrings of the "
-                                      f"whole input, paths included)")
+            verdict, note = (
+                "AMBIG",
+                (
+                    f"both sides matched the same call @{before} — "
+                    f"narrow one matcher (needles are substrings of the "
+                    f"whole input, paths included)"
+                ),
+            )
         elif before < after:
             verdict, note = "PASS", f"@{before} before @{after}"
         else:
@@ -131,7 +143,9 @@ def main(argv=None):
             failed = True
         print(f"[{verdict}] {rule:52s} {note}")
 
-    print(f"\n{len(calls)} tool calls checked — {'FAILURES PRESENT' if failed else 'all satisfied rules passed'}")
+    print(
+        f"\n{len(calls)} tool calls checked — {'FAILURES PRESENT' if failed else 'all satisfied rules passed'}"
+    )
     return 1 if failed else 0
 
 
