@@ -29,6 +29,11 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- Codex now loads the current Zenodotus skills. `install-codex.sh` installs them into
+  `~/.agents/skills` — Codex's documented global skills folder — instead of `~/.codex/skills`, and on
+  upgrade removes the copies it put in the old location, so only one copy loads (Codex had been
+  reading a stale copy from `~/.agents/skills`). Generated skills name the new path, and the
+  stocktake scripts scan it. Set `ZENO_AGENTS_SKILLS_DIR` to install elsewhere.
 - The installed global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) no longer carry
   this checkout's companion-repository rule, which fired in unrelated repos. A test keeps local repo
   paths out of them.

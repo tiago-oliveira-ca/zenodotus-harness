@@ -139,7 +139,7 @@ code before this gate closes.
    skill in active use) with the source it should match: for Claude Code, diff the installed
    `~/.claude/skills/` tree against the repo's `skills/`; for Codex, generate a scratch tree with
    `python tools/codex/build_codex.py --out <scratch>` and diff its `skills/` against
-   `~/.codex/skills/`. A changed mtime may trigger the check, but it is never proof of currency
+   `~/.agents/skills/` (Codex's global skills folder, where `install-codex.sh` installs). A changed mtime may trigger the check, but it is never proof of currency
    either way. If the content differs, flag the drift to the human rather than continuing on a stale
    copy of the methodology; which way to resolve it (re-sync and re-read now, retrofit in-flight
    work, or accept the gap) is the human's call.

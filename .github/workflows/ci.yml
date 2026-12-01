@@ -49,6 +49,7 @@ jobs:
         run: |
           $env:CLAUDE_HOME = Join-Path $env:RUNNER_TEMP 'claude'
           $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'codex'
+          $env:ZENO_AGENTS_SKILLS_DIR = Join-Path $env:RUNNER_TEMP 'agents/skills'
           .\install.ps1 --target all
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($f in @("$env:CLAUDE_HOME\CLAUDE.md", "$env:CODEX_HOME\AGENTS.md")) {

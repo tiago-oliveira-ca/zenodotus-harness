@@ -49,8 +49,9 @@ alias does not count: the installers execute every candidate and skip stubs.
   `*.fragment.json` files. Copy-only, idempotent, with a name-set drift warning for files that linger after a prune.
 - **`--target codex`**: generates a Codex tree with `tools/codex/build_codex.py`, since Codex has no per-file
   subagent primitive and deprecated custom prompts. `agents/` and `commands/` are folded into the skill that owns
-  them (`tools/codex/fold-map.toml`). Installs into `~/.codex` (override with `CODEX_HOME`), replaces only the
-  skills it manages (tracked in a manifest) and leaves Codex's own `.system` and your own skills alone, and
+  them (`tools/codex/fold-map.toml`). Installs the skills into `~/.agents/skills` (Codex's global skills folder; override with
+  `ZENO_AGENTS_SKILLS_DIR`) and `AGENTS.md` plus hooks into `~/.codex` (override with `CODEX_HOME`); replaces only the
+  skills it manages (tracked in a manifest), removes the copies an older version put in `~/.codex/skills`, and leaves Codex's own `.system` and your own skills alone, and
   registers the SessionStart and Stop hooks in `hooks.json` (Codex asks once to trust a new hook). The Stop
   hook logs token use to `~/.codex/metrics/costs.jsonl` for `zeno-cost-report`, with a cost only for models
   that have a sourced rate. Preview without installing:

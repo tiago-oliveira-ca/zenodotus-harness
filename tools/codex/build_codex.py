@@ -38,6 +38,9 @@ class GenerationReport(TypedDict):
 
 
 CLASS_A_SUBSTITUTIONS = [
+    # Codex's skills folders are ~/.agents/skills (global) and .agents/skills (repo), per its docs,
+    # not .codex/skills, so skills paths are mapped before the general .claude -> .codex rewrites.
+    (".claude/skills", ".agents/skills"),
     ("~/.claude", "~/.codex"),
     (".claude/", ".codex/"),
     ("Claude Code", "Codex"),

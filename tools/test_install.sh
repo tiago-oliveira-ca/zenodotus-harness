@@ -8,6 +8,7 @@ trap 'rm -rf "$TEST_ROOT"' EXIT
 export HOME="$TEST_ROOT/home"
 export CLAUDE_HOME="$TEST_ROOT/claude"
 export CODEX_HOME="$TEST_ROOT/codex"
+export ZENO_AGENTS_SKILLS_DIR="$HOME/.agents/skills"   # required with a custom CODEX_HOME
 mkdir -p "$HOME"
 export PYTHONUTF8=1
 
@@ -30,7 +31,8 @@ test ! -e "$CODEX_HOME" || fail "default target must not touch CODEX_HOME"
 # --- codex target ---
 bash "$REPO_ROOT/install.sh" --target codex >/dev/null
 test -f "$CODEX_HOME/AGENTS.md" || fail "codex: AGENTS.md missing"
-test -f "$CODEX_HOME/skills/zeno/SKILL.md" || fail "codex: zeno skill missing"
+test -f "$HOME/.agents/skills/zeno/SKILL.md" || fail "codex: zeno skill missing from ~/.agents/skills"
+test ! -e "$CODEX_HOME/skills/zeno" || fail "codex: managed skills must not land in CODEX_HOME/skills"
 test -f "$CODEX_HOME/hooks/zeno-session-start.sh" || fail "codex: session hook missing"
 
 # --- a CODEX_HOME that could break out of the hook command's quotes is refused before anything is written ---
