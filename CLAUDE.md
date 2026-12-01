@@ -20,7 +20,7 @@ closer.
 | `~/.claude/skills/` | re-derive via `find` | top-level dirs + `_skill-template.md` |
 | `~/.claude/agents/` | 24 | + `_agent-template.md` and `REGISTRY.md` (reference files, not agents) |
 | `~/.claude/commands/` | 25 | |
-| `~/.claude/hooks/` | 2 | `zeno-session-start.sh` (SessionStart), `zeno-cost-tracker.sh` (Stop) |
+| `~/.claude/hooks/` | 3 | `zeno-session-start.sh` (SessionStart), `zeno-cost-tracker.sh` (Stop), `zeno-advisor-guard.sh` (PreToolUse, wired from the 8 Bash-holding Advisor agents' frontmatter, not settings.json) |
 | plugins | re-derive via `claude plugin list` | the author runs about 25; enable state is app-held and drifts — don't trust a hand-typed split |
 
 Top-level `skills/` roles: the `zeno` spine + 4 flat method skills (`zeno-council`, `zeno-insight`,

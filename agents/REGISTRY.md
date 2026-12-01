@@ -46,7 +46,10 @@ security-reviewer, silent-failure-hunter, typescript-reviewer) could otherwise s
 stash through the shell, and a reviewer spawned at Review runs against a branch that usually has
 uncommitted work on it (this happened: a reviewer subagent switched the caller's working directory
 to `main` and stashed its in-flight work). Each of those agents now states the observation-only
-limit in its `Constraints` field, and `_agent-template.md` requires it of any new Advisor. Running
+limit in its `Constraints` field, and `_agent-template.md` requires it of any new Advisor. Since
+2026-12-01 the limit is also enforced: each of the eight carries a frontmatter `PreToolUse` hook
+(`hooks/zeno-advisor-guard.sh`) that blocks mutating git commands and file deletion/moves while that agent runs
+(Claude Code only — Codex folds agents into skills without frontmatter). Running
 the suite, linters, and `git diff`/`log`/`status` remains expected. Spawning an Advisor against a
 dirty tree? A read-only review may inspect it directly. If using an isolated copy, include its
 actual changes and untracked files, and record the reviewed content snapshot.

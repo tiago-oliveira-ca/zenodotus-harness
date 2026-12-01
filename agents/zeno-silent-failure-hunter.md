@@ -3,6 +3,12 @@ name: zeno-silent-failure-hunter
 description: Review code for silent failures, swallowed errors, bad fallbacks, and missing error propagation. Use after a language reviewer flags error-handling smells, or proactively on code with broad try/except, empty catch blocks, or default-value fallbacks.
 model: sonnet
 tools: [Read, Grep, Glob, Bash]
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: "bash \"$HOME/.claude/hooks/zeno-advisor-guard.sh\""
 ---
 
 ## Prompt Defense Baseline
