@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,67 @@ class GeneratedGateOneTests(unittest.TestCase):
         self.assertIn("provisional card", insight)
         self.assertIn("No user question remained", insight)
         self.assertNotIn("look them up in `agents/REGISTRY.md`", insight)
+
+
+def bash_blocks(markdown):
+    """Return the bodies of ```bash fenced blocks in a markdown document."""
+    blocks, current = [], None
+    for line in markdown.splitlines():
+        if current is None and line.strip() == "```bash":
+            current = []
+        elif current is not None and line.strip() == "```":
+            blocks.append("\n".join(current))
+            current = None
+        elif current is not None:
+            current.append(line)
+    return blocks
+
+
+class GeneratedCostReportTests(unittest.TestCase):
+    """The Codex cost report must read the file the Codex Stop hook writes, and run."""
+
+    def test_generated_cost_report_reads_codex_metrics_and_parses(self):
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            output = Path(temporary_dir) / "generated"
+            result = subprocess.run(
+                [sys.executable, str(MODULE_PATH), "--out", str(output)],
+                capture_output=True,
+                check=False,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            text = (
+                output / "skills" / "zeno-stack" / "zeno-cost-report" / "SKILL.md"
+            ).read_text(encoding="utf-8")
+
+        blocks = [b for b in bash_blocks(text) if "costs.jsonl" in b]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            self.assertIn('".codex/metrics/costs.jsonl"', block)
+            self.assertNotIn(".claude", block)
+            parsed = subprocess.run(
+                ["bash", "-n"], input=block, capture_output=True, text=True, check=False
+            )
+            self.assertEqual(parsed.returncode, 0, parsed.stderr)
+            self.assert_node_parses(block)
+
+    def assert_node_parses(self, block):
+        """`bash -n` only proves the quotes balance; parse the JS itself too."""
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node not installed")
+        start = block.index("node -e '") + len("node -e '")
+        script = block[start : block.rindex("'")]
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            path = Path(temporary_dir) / "report.js"
+            path.write_text(script, encoding="utf-8")
+            checked = subprocess.run(
+                [node, "--check", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
 
 
 if __name__ == "__main__":

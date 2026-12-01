@@ -36,8 +36,8 @@ Linux, and Windows.
 ```bash
 node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
-const f=path.join(os.homedir(),".claude","metrics","costs.jsonl");
-if(!fs.existsSync(f)){console.log("No cost log at "+f+" yet. zeno-cost-tracker.sh writes it on a session's Stop event, so a brand-new install has none until a session ends.");process.exit(0);}
+const f=path.join(os.homedir(),".claude/metrics/costs.jsonl");
+if(!fs.existsSync(f)){console.log("No cost log at "+f+" yet. zeno-cost-tracker.sh writes it on the Stop event of each session, so a brand-new install has none until a session ends.");process.exit(0);}
 const rows=fs.readFileSync(f,"utf8").split(/\r?\n/).filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(Boolean);
 const bySession=new Map();
 for(const r of rows){const k=r.session_id||r.transcript_path||r.timestamp;const p=bySession.get(k);if(!p||String(r.timestamp)>String(p.timestamp))bySession.set(k,r);}
@@ -52,6 +52,8 @@ console.log("=== Cost summary ===");
 console.log("today:     "+f4(sum(latest.filter(r=>day(r)===today))));
 console.log("yesterday: "+f4(sum(latest.filter(r=>day(r)===d))));
 console.log("total:     "+f4(sum(latest))+"  ("+latest.length+" sessions)");
+const unpriced=latest.filter(r=>r.estimated_cost_usd===null||r.estimated_cost_usd===undefined);
+if(unpriced.length)console.log("unpriced:  "+unpriced.length+" sessions with no known rate for their model (tokens logged, cost excluded): "+[...new Set(unpriced.map(r=>r.model))].join(", "));
 const by=(key)=>{const m=new Map();for(const r of latest){const k=key(r)||"(unknown)";m.set(k,(m.get(k)||0)+cost(r));}return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
 console.log("\n=== By model ===");for(const [k,v] of by(r=>r.model))console.log(f4(v).padStart(12)+"  "+k);
 console.log("\n=== Last 7 days ===");
@@ -65,7 +67,7 @@ const days=new Map();for(const r of latest){const k=day(r);days.set(k,(days.get(
 ```bash
 node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
-const f=path.join(os.homedir(),".claude","metrics","costs.jsonl");
+const f=path.join(os.homedir(),".claude/metrics/costs.jsonl");
 if(!fs.existsSync(f)){console.error("no data");process.exit(0);}
 const rows=fs.readFileSync(f,"utf8").split(/\r?\n/).filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return null}}).filter(Boolean).slice(-100);
 console.log("timestamp,session_id,model,input_tokens,output_tokens,cache_write_tokens,cache_read_tokens,estimated_cost_usd");
@@ -80,4 +82,10 @@ for(const r of rows)console.log([r.timestamp,r.session_id,r.model,r.input_tokens
 3. Last seven days: date and cost.
 
 Rely on the precomputed `estimated_cost_usd` values written by the tracker; do
-not re-estimate pricing from raw tokens here.
+not re-estimate pricing from raw tokens here. A `null` cost means the tracker had no sourced rate
+for that model (the Codex tracker never guesses one): report those sessions on the `unpriced` line
+rather than as $0 spend.
+
+The metrics path is written as one `".claude/metrics/costs.jsonl"` string on purpose: the Codex
+build rewrites `.claude/` to `.codex/`, so the generated Codex report reads
+`~/.codex/metrics/costs.jsonl`, where the Codex tracker writes.

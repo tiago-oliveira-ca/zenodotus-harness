@@ -51,8 +51,9 @@ alias does not count: the installers execute every candidate and skip stubs.
   subagent primitive and deprecated custom prompts. `agents/` and `commands/` are folded into the skill that owns
   them (`tools/codex/fold-map.toml`). Installs into `~/.codex` (override with `CODEX_HOME`), replaces only the
   skills it manages (tracked in a manifest) and leaves Codex's own `.system` and your own skills alone, and
-  registers the SessionStart hook in `hooks.json` (Codex asks once to trust a new hook). The Stop hook is
-  parked until its payload can be observed. Preview without installing:
+  registers the SessionStart and Stop hooks in `hooks.json` (Codex asks once to trust a new hook). The Stop
+  hook logs token use to `~/.codex/metrics/costs.jsonl` for `zeno-cost-report`, with a cost only for models
+  that have a sourced rate. Preview without installing:
   `./install.sh --target codex -- --dry-run --out <scratch-dir>`.
 - **`--target all`**: both.
 

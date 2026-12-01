@@ -34,6 +34,8 @@ jobs:
         run: python -m unittest discover -s tools -p 'test_*.py'
       - name: Codex installer test
         run: bash tools/codex/test_install_codex.sh
+      - name: Codex cost-tracker hook test
+        run: bash tools/codex/test_codex_cost_tracker.sh
       - name: Installer test (both targets, idempotence, hooks)
         run: bash tools/test_install.sh
       - name: PowerShell launcher (Windows only)
