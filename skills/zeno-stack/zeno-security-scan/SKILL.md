@@ -39,38 +39,47 @@ surface, different skill.
 
 ## Running a scan
 
+Always run the pinned version. `npx` with no version runs whatever was last published under the
+name, as you, against your harness config. The pin freezes a release; it is not a review of that
+release's code. Bump it deliberately after reading the new version's changes.
+
 ```bash
 # Confirm it's available, or run ad hoc via npx (no install required)
-npx ecc-agentshield --version
-npx ecc-agentshield scan .
+npx ecc-agentshield@1.6.0 --version
+npx ecc-agentshield@1.6.0 scan .
 
 # Scope to a specific path or severity floor
-npx ecc-agentshield scan --path /path/to/.claude
-npx ecc-agentshield scan --min-severity medium
+npx ecc-agentshield@1.6.0 scan --path /path/to/.claude
+npx ecc-agentshield@1.6.0 scan --min-severity medium
 ```
 
 Output formats: terminal (default, colored, with a letter grade), `--format json` for CI,
 `--format markdown` for docs, `--format html > security-report.html` for a shareable
 self-contained report.
 
-### Auto-fix
+### Auto-fix (ask the user first)
+
+`--fix` edits the user's configuration. Ask the user for explicit approval before running it, name
+the files it may change, and show the resulting diff afterwards.
 
 ```bash
-npx ecc-agentshield scan --fix
+npx ecc-agentshield@1.6.0 scan --fix
 ```
 
 Applies only findings marked auto-fixable — replacing a hardcoded secret with an env-var
 reference, tightening a wildcard permission to a scoped one. It never touches
 manual-review-only findings; those still require a human decision.
 
-### Deep adversarial pass
+### Deep adversarial pass (ask the user first: sends config off-machine)
 
-For a higher-stakes review (new repo, unfamiliar `.claude/`, pre-release), run the three-agent
-adversarial pipeline instead of the static scan alone:
+For a higher-stakes review (new repo, unfamiliar `.claude/`, pre-release), the three-agent
+adversarial pipeline goes further than the static scan. It sends the scanned configuration
+(`CLAUDE.md`, settings, agents, hooks) to an LLM API through this third-party package. Ask the
+user for explicit approval before running it, and say what will be sent. It reads the API key
+from the existing environment; never paste a key into a command or a file.
 
 ```bash
-export ANTHROPIC_API_KEY=your-key
-npx ecc-agentshield scan --opus --stream
+npx ecc-agentshield@1.6.0 scan --opus --stream
 ```
 
 This runs an Attacker pass (finds attack vectors), a Defender pass (recommends hardening), and
@@ -80,7 +89,7 @@ the rule-based scan, at the cost of an API key and run time.
 ### Scaffolding a new, secure config
 
 ```bash
-npx ecc-agentshield init
+npx ecc-agentshield@1.6.0 init
 ```
 
 Produces a `settings.json` with scoped permissions and a deny list, a `CLAUDE.md` seeded with
@@ -153,7 +162,8 @@ that widens tool access or loosens a hook is a security-relevant diff, not a for
 
 - [ ] Scan run against the current `.claude/` state, not a stale prior report
 - [ ] Every Critical and High finding addressed or explicitly deferred with a reason
-- [ ] `--fix` applied only for auto-fixable findings; manual-only findings reviewed by hand
+- [ ] `--fix` and `--opus` run only after the user's explicit approval; `--fix` applied only for auto-fixable findings, manual-only findings reviewed by hand
+- [ ] Every AgentShield call used the pinned `@1.6.0` version
 - [ ] Grade and finding counts reported, not just "looks fine"
 - [ ] For a new/unfamiliar repo, the `--opus` adversarial pass considered, not just the static scan
 - [ ] CI gate (`fail-on-findings`) confirmed still wired if this repo relies on it

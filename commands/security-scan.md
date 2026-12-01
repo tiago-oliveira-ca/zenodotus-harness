@@ -26,7 +26,7 @@ applies rather than treating them as one scan:
 ## Harness-config target
 
 Delegates entirely to `zeno-stack/zeno-security-scan` — load that skill and follow it. In short:
-run the AgentShield CLI (`npx ecc-agentshield scan --path <path> --format text`, or `npm run scan`
+run the AgentShield CLI (`npx ecc-agentshield@1.6.0 scan --path <path> --format text`, or `npm run scan`
 from a local AgentShield checkout for development), then turn findings into a prioritized
 remediation plan, separating active runtime findings (hardcoded secrets, broad tool grants,
 executable hooks, MCP servers with shell/filesystem/unpinned-`npx` access, agent prompts with no
