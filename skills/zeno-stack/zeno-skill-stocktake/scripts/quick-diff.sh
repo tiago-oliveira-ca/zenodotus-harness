@@ -30,7 +30,7 @@ while [[ $# -gt 0 ]]; do
 done
 case "$target" in
   claude) default_global="$HOME/.claude/skills"; default_project="$PWD/.claude/skills" ;;
-  codex) default_global="${CODEX_HOME:-$HOME/.codex}/skills"; default_project="$PWD/.codex/skills" ;;
+  codex) default_global="${ZENO_AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"; default_project="$PWD/.agents/skills" ;;
   *) printf 'Error: target must be claude or codex: %s\n' "$target" >&2; exit 2 ;;
 esac
 project_dir="${SKILL_STOCKTAKE_PROJECT_DIR:-${project_arg:-$default_project}}"
@@ -41,8 +41,8 @@ if [[ -z "$results_json" || ! -f "$results_json" ]]; then
   exit 1
 fi
 
-if [[ -d "$project_dir" && "$project_dir" != */.$target/skills* ]]; then
-  printf 'Warning: project dir does not look like a .%s/skills path: %s\n' "$target" "$project_dir" >&2
+if [[ -d "$project_dir" && "$project_dir" != */.claude/skills* && "$project_dir" != */.agents/skills* ]]; then
+  printf 'Warning: project dir does not look like a .claude/skills or .agents/skills path: %s\n' "$project_dir" >&2
 fi
 
 evaluated_at=$(jq -r '.evaluated_at // empty' "$results_json")

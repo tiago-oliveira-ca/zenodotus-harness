@@ -6,8 +6,9 @@ one hand-owned skill/agent/command library, source of truth at
 target's own `CLAUDE.md` — unaffected by anything in this file). The Codex target is **generated**,
 not mirrored: `install-codex.sh` runs `tools/codex/build_codex.py` to transform the shared
 `skills/` tree for Codex and fold `agents/`+`commands/` content into the domain skill that owns it,
-then installs the result into `~/.codex/skills/`. Nothing under `~/.codex/skills/` is itself
-source-controlled — never hand-edit a file there; edit the source in the Zenodotus repo and
+then installs the skills into `~/.agents/skills/` (Codex's documented global skills folder;
+override `ZENO_AGENTS_SKILLS_DIR`) and this file plus the hooks into `~/.codex`. Nothing under
+`~/.agents/skills/` that the installer manages is itself source-controlled — never hand-edit a file there; edit the source in the Zenodotus repo and
 re-run the installer (`./install.sh --target codex`, or `install-codex.sh` directly). Windows users run
 `install.ps1`, which delegates to Git Bash. The folding rules live in
 `tools/codex/fold-map.toml`.
@@ -34,7 +35,7 @@ custom-prompt mechanism in favor of Skills. So on Codex:
 
 ## Skill invocation on Codex
 
-Skills live under `~/.codex/skills/<name>/SKILL.md`, discovered via the standard `name:` +
+Skills live under `~/.agents/skills/<name>/SKILL.md`, discovered via the standard `name:` +
 `description:` frontmatter (the same two fields Claude Code skills use — `description:` still
 needs an explicit `Trigger on:` list). Invoke one explicitly via `$<skill-name>` or the `/skills`
 menu, or let implicit auto-detection match it from the task description. The same
@@ -105,12 +106,13 @@ target:
 
 **Invariants to preserve:**
 
-1. **`~/.codex/skills/` is generated, not source.** Never hand-edit a file there — edits are lost
+1. **`~/.agents/skills/` (the installed Zenodotus skills) is generated, not source.** Never hand-edit a file there — edits are lost
    the next time `install-codex.sh` runs, and the fix belongs in the Zenodotus source repo instead.
    The installer replaces only top-level skill directories recorded in its
-   `$CODEX_HOME/.zenodotus-managed-skills` manifest (plus those in the current generated tree), so
+   `~/.agents/.zenodotus-managed-skills` manifest (plus those in the current generated tree), so
    stale generated files are pruned while Codex-owned `.system` and unrelated user skill
-   directories remain untouched. The two `hooks/codex/` filenames are likewise an explicit
+   directories remain untouched. Skills an earlier version installed into `~/.codex/skills` are
+   removed on upgrade (only the names in that location's old manifest), so one copy loads. The two `hooks/codex/` filenames are likewise an explicit
    managed set: an absent source hook is removed and its matching registration unwired.
 2. **No agent/command mirrors a skill it was folded into.** `fold-map.toml` is the single mapping;
    don't hand-author a second skill covering a domain an existing fold already reaches.

@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Zenodotus installer — Codex CLI target. Mirrors the single-source library into ~/.codex via
-# tools/codex/build_codex.py (transform + fold), and self-wires the SessionStart/Stop hooks into
-# ~/.codex/hooks.json. Sibling to install.sh (Claude Code); that script is untouched by this one.
+# Zenodotus installer — Codex CLI target. Generates the Codex skills tree with
+# tools/codex/build_codex.py (transform + fold) and installs it into Codex's global skills folder,
+# ~/.agents/skills (override: ZENO_AGENTS_SKILLS_DIR). AGENTS.md and the SessionStart/Stop hooks go
+# to $CODEX_HOME (~/.codex). Sibling to install.sh (Claude Code); that script is untouched by this one.
+#
+# Codex documents ~/.agents/skills as the global location; $CODEX_HOME/skills is the legacy root.
+# Skills with the same name in both are not merged — both load, and Codex has been seen preferring
+# the ~/.agents copy — so this installer keeps ours in exactly one place and, on upgrade, removes
+# the set an earlier version installed into $CODEX_HOME/skills.
 #
 # Ownership-bounded synchronization from the generator's output: generated top-level skill
 # directories are replaced exactly and tracked in a manifest, while Codex-owned `.system` and
@@ -16,6 +22,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 detect_os
 find_python 11
 DEST="${CODEX_HOME:-$HOME/.codex}"
+SKILLS_DEST="${ZENO_AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 # The hook command registered in hooks.json embeds this path inside double quotes and is run later by
 # Codex through a shell, so characters that could break out of the quotes are refused up front.
 # (On Git Bash the check runs on the forward-slash form that is actually written, so Windows paths pass.)
@@ -43,11 +50,40 @@ if [ "$DRY_RUN" = "1" ]; then
   fi
   echo "Zenodotus (Codex, dry-run) → generating into: $OUT_DIR"
   "$PY" "$SRC/tools/codex/build_codex.py" --out "$OUT_DIR"
-  echo "Dry run only — $DEST was not touched."
+  echo "Dry run only — $DEST and $SKILLS_DEST were not touched."
   exit 0
 fi
 
-echo "Zenodotus → installing into: $DEST"
+# Codex reads skills from ~/.agents/skills whatever CODEX_HOME says, so a custom CODEX_HOME does not
+# isolate them. Refuse rather than write a sandbox's skills into the real home: the caller must say
+# where the skills go.
+strip_slash() { local p="$1"; while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done; printf '%s' "$p"; }
+custom_codex_home=0
+if [ -n "${CODEX_HOME:-}" ]; then
+  given="$(strip_slash "$(to_native_path "$CODEX_HOME")")"
+  default="$(strip_slash "$(to_native_path "$HOME/.codex")")"
+  [ "$given" != "$default" ] && custom_codex_home=1
+fi
+if [ "$custom_codex_home" = 1 ] && [ -z "${ZENO_AGENTS_SKILLS_DIR:-}" ]; then
+  {
+    echo "error: CODEX_HOME is set to $CODEX_HOME but ZENO_AGENTS_SKILLS_DIR is not."
+    echo "  Skills install into ZENO_AGENTS_SKILLS_DIR (default \$HOME/.agents/skills, which Codex reads"
+    echo "  regardless of CODEX_HOME). Set it explicitly — to a scratch dir for a sandbox, or to"
+    echo "  \$HOME/.agents/skills for a real install — and re-run. Nothing was written."
+  } >&2
+  exit 1
+fi
+
+# The skills dir gets top-level folders replaced by name, so it must be a dedicated `skills` folder,
+# never $HOME or / (where a generated name such as `documentation` could match the user's own folder).
+SKILLS_DEST="$(strip_slash "$SKILLS_DEST")"
+if [ "$(basename "$SKILLS_DEST")" != "skills" ] || [ "$SKILLS_DEST" = "/" ] \
+   || [ "$SKILLS_DEST" = "$(strip_slash "$HOME")" ]; then
+  echo "error: skills dir must be a dedicated folder named 'skills' (got: $SKILLS_DEST). Nothing was written." >&2
+  exit 1
+fi
+
+echo "Zenodotus → installing skills into: $SKILLS_DEST; AGENTS.md and hooks into: $DEST"
 mkdir -p "$DEST"
 
 # --- Generate the transformed+folded skills tree, then sync only the managed surface ---
@@ -55,9 +91,11 @@ GEN_BASE="$(mktemp -d)"
 GEN_OUT="$GEN_BASE/generated"
 trap 'rm -rf "$GEN_BASE"' EXIT
 "$PY" "$SRC/tools/codex/build_codex.py" --out "$GEN_OUT"
-mkdir -p "$DEST/skills"
-MANAGED_SKILLS="$DEST/.zenodotus-managed-skills"
-"$PY" - "$GEN_OUT/skills" "$DEST/skills" "$MANAGED_SKILLS" <<'PY'
+mkdir -p "$SKILLS_DEST"
+MANAGED_SKILLS="$(dirname "$SKILLS_DEST")/.zenodotus-managed-skills"
+LEGACY_SKILLS="$DEST/skills"
+LEGACY_MANIFEST="$DEST/.zenodotus-managed-skills"
+"$PY" - "$GEN_OUT/skills" "$SKILLS_DEST" "$MANAGED_SKILLS" "$LEGACY_SKILLS" "$LEGACY_MANIFEST" <<'PY'
 import os
 from pathlib import Path
 import shutil
@@ -67,11 +105,30 @@ import tempfile
 source_root = Path(sys.argv[1])
 destination_root = Path(sys.argv[2])
 manifest_path = Path(sys.argv[3])
+legacy_root = Path(sys.argv[4])
+legacy_manifest = Path(sys.argv[5])
+
+
+def read_manifest(path):
+    if not path.exists():
+        return set()
+    names = {line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()}
+    for name in names:
+        if name in {".", "..", ".system"} or "/" in name or os.sep in name:
+            raise SystemExit(f"unsafe managed skill name in {path}: {name!r}")
+    return names
+
+
+def remove(path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
 
 current = {path.name for path in source_root.iterdir() if path.is_dir()}
-previous = set()
-if manifest_path.exists():
-    previous = {line.strip() for line in manifest_path.read_text(encoding="utf-8").splitlines() if line.strip()}
+previous = read_manifest(manifest_path)
+legacy = read_manifest(legacy_manifest)  # validated before anything is removed
 
 managed = previous | current
 for name in managed:
@@ -81,10 +138,7 @@ for name in managed:
 for name in sorted(managed):
     source = source_root / name
     destination = destination_root / name
-    if destination.is_symlink() or destination.is_file():
-        destination.unlink()
-    elif destination.is_dir():
-        shutil.rmtree(destination)
+    remove(destination)
     if source.is_dir():
         shutil.copytree(source, destination)
 
@@ -96,6 +150,15 @@ with tempfile.NamedTemporaryFile(
     manifest_file.write("".join(f"{name}\n" for name in sorted(current)))
     temporary_manifest = Path(manifest_file.name)
 temporary_manifest.replace(manifest_path)
+
+# Upgrade, only once the new copy is in place: the skills an earlier version installed into
+# $CODEX_HOME/skills would load alongside the new ones, so remove exactly that recorded set
+# (foreign and .system skills are untouched). A failed copy above leaves the old ones in place.
+if legacy and legacy_root.resolve() != destination_root.resolve():
+    for name in sorted(legacy):
+        remove(legacy_root / name)
+    legacy_manifest.unlink()
+    print(f"  ✓ removed {len(legacy)} previously installed skills from {legacy_root}")
 PY
 echo "  ✓ skills synchronized (generated + folded; foreign skills preserved)"
 

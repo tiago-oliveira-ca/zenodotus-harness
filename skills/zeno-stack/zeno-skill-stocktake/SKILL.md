@@ -5,7 +5,7 @@ description: >
   AI holistic judgment, with two modes — Quick Scan (changed skills only, 5-10 min) and
   Full Stocktake (complete review via sequential subagent batches, 20-30 min). Produces
   per-skill verdicts (Keep/Improve/Update/Retire/Merge) with self-contained, evidence-
-  backed reasons. Use when auditing skill/command quality across ~/.claude, $CODEX_HOME/skills,
+  backed reasons. Use when auditing skill/command quality across ~/.claude, ~/.agents/skills (Codex),
   or a project's generated skill tree. Trigger on: "audit my skills", "audit Codex skills",
   "skill stocktake", "which skills are
   stale", or "skill quality review".
@@ -24,14 +24,14 @@ Paths are resolved relative to the directory the command is invoked from:
 | Path | Description |
 |---|---|
 | `~/.claude/skills/` | Global Claude skills (default target) |
-| `$CODEX_HOME/skills/` | Global Codex-generated skills (`~/.codex` when unset) |
-| `{cwd}/.<target>/skills/` | Project-level skills (if the directory exists) |
+| `~/.agents/skills/` | Global Codex skills, where `install-codex.sh` installs (`ZENO_AGENTS_SKILLS_DIR` overrides) |
+| `{cwd}/.claude/skills/`, `{cwd}/.agents/skills/` | Project-level skills for Claude / Codex (if the directory exists) |
 
 Select the target explicitly when auditing Codex: `scan.sh --target codex` and
 `quick-diff.sh RESULTS_JSON --target codex`. The scripts also accept
 `SKILL_STOCKTAKE_TARGET=codex`. Claude remains the default for compatibility. Codex output is
 generated: findings about generated content should be fixed in the Zenodotus source tree and
-then regenerated with `install-codex.sh`, never hand-edited under `$CODEX_HOME/skills`.
+then regenerated with `install-codex.sh`, never hand-edited under `~/.agents/skills`.
 Phase 1 explicitly lists the selected target and which paths were found and scanned.
 
 To include project-level skills, `cd` into that project's root before running. If it has

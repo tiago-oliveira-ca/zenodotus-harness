@@ -641,6 +641,8 @@ class LifecycleCliTests(unittest.TestCase):
             PYTHONDONTWRITEBYTECODE="1",
             CLAUDE_HOME=str(claude_root),
             CODEX_HOME=str(codex_root),
+            HOME=str(install_root / "home"),
+            ZENO_AGENTS_SKILLS_DIR=str(install_root / "agents" / "skills"),
         )
         install = subprocess.run(
             ["bash", str(REPOSITORY / "install.sh"), "--target", "all"],
@@ -651,9 +653,9 @@ class LifecycleCliTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(install.returncode, 0, install.stderr or install.stdout)
-        for target in (claude_root, codex_root):
-            checker = target / "skills/zeno/scripts/check_lifecycle.py"
-            with self.subTest(target=target.name):
+        for target in (claude_root / "skills", install_root / "agents" / "skills"):
+            checker = target / "zeno/scripts/check_lifecycle.py"
+            with self.subTest(target=str(target)):
                 self.assertEqual(checker.read_bytes(), CHECKER.read_bytes())
                 run = subprocess.run(
                     [sys.executable, str(checker), str(path), "--json"],

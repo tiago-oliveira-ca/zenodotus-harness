@@ -17,6 +17,25 @@ assert SPEC.loader is not None
 SPEC.loader.exec_module(build_codex)
 
 
+class PathRewriteTests(unittest.TestCase):
+    """Generated Codex skills must point at Codex's skills folder, ~/.agents/skills."""
+
+    def test_skills_path_maps_to_agents(self):
+        text = "Skills live in ~/.claude/skills/zeno and settings in ~/.claude/settings.json."
+        self.assertEqual(
+            build_codex.apply_class_a(text),
+            "Skills live in ~/.agents/skills/zeno and settings in ~/.codex/settings.json.",
+        )
+
+    def test_project_skills_path_maps_to_agents(self):
+        self.assertEqual(
+            build_codex.apply_class_a(
+                "Project skills: .claude/skills/x; config .claude/settings.json"
+            ),
+            "Project skills: .agents/skills/x; config .codex/settings.json",
+        )
+
+
 class OutputPathValidationTests(unittest.TestCase):
     """Ensure generation cannot recursively delete protected paths."""
 
