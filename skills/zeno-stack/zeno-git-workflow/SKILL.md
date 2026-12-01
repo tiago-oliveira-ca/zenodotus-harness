@@ -197,7 +197,7 @@ set -e
 # 1. Format + lint ONLY the staged files (whole-repo runs get bypassed for being slow).
 #    Paths travel NUL-separated (-z / xargs -0), so spaces and quotes in filenames survive;
 #    `git diff --quiet` skips a language with nothing staged (no GNU-only empty-input flag);
-#    `npx --no-install` uses the project's pinned Biome and never downloads one.
+#    `npx --no-install` uses the project's pinned Biome, never a freshly fetched copy.
 staged() { git diff --cached -z --name-only --diff-filter=ACM -- "$@"; }
 if ! git diff --cached --quiet --diff-filter=ACM -- '*.ts' '*.tsx' '*.js' '*.jsx'; then
   staged '*.ts' '*.tsx' '*.js' '*.jsx' | xargs -0 npx --no-install biome check
