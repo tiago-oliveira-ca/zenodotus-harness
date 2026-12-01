@@ -11,6 +11,8 @@ description: >
   API", "make CI green", "architecture impact", "ADR proposal", "conflicting requirements".
 ---
 
+<!-- untrusted-input: not-applicable — names Jira as where decisions are tracked; the skill reads no tickets -->
+
 # Zeno Implementation Guardrails — stop before the irreversible step
 
 Load this during Execution (Gate 3) beside the stack leaf for the work. It holds only the rules no

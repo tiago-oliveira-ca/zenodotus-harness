@@ -10,6 +10,8 @@ description: >
   "Angular animations", "Angular testing", "Angular CLI".
 ---
 
+<!-- untrusted-input: not-applicable — names Playwright as a test tool; the skill drives no live pages -->
+
 # Angular Developer
 
 Guidance for generating Angular code and making the version-sensitive API choices Angular

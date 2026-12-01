@@ -12,6 +12,8 @@ description: >
   container", "dockerignore", "why can't containers reach each other".
 ---
 
+<!-- untrusted-input: not-applicable — wget appears in container health checks against the app's own endpoint -->
+
 # Docker Patterns
 
 Docker and Docker Compose for containerized local development — orchestration,

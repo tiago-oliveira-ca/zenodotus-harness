@@ -12,6 +12,8 @@ description: >
   Swift.
 ---
 
+<!-- untrusted-input: not-applicable — mentions downloads in a toolchain note; the skill reads no outside content -->
+
 # Swift Code Standards & Best Practices
 
 As an AI assistant, you must adhere to these standards when generating, reviewing, or

@@ -14,6 +14,8 @@ description: >
   bug", "start a task", "resume where we left off", "pick this back up".
 ---
 
+<!-- untrusted-input: not-applicable — uses gh pr view only to confirm a PR's merge state, never its body or comments -->
+
 # Zeno — one loop for every non-trivial task
 
 Before writing code for any non-trivial change, run all four gates **in order**:

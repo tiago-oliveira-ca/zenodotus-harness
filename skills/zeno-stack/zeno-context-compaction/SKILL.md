@@ -10,6 +10,8 @@ description: >
   "context window".
 ---
 
+<!-- untrusted-input: not-applicable — mentions Jira ids in handoff examples; the skill reads no tickets -->
+
 # Zeno Context Compaction — keep the task, drop the transcript
 
 Compaction replaces a long conversation with a summary. What the summary omits is gone. Use this rubric

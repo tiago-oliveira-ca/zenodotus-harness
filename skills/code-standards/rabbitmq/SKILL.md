@@ -10,6 +10,8 @@ description: >
   broker question involving RabbitMQ.
 ---
 
+<!-- untrusted-input: not-applicable — Prometheus metrics scrape configuration; the skill reads no outside content -->
+
 # RabbitMQ Code Standards & Best Practices
 
 As an AI assistant, you must adhere strictly to the following RabbitMQ development best practices when generating, reviewing, or refactoring messaging code and broker configuration.
