@@ -22,6 +22,18 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- The FastAPI standard now requires object-level authorization: every handler that takes a
+  resource id loads it through a query scoped to the caller and answers 404 for someone else's
+  object, with a second-user negative test; server-owned fields stay out of write schemas. The
+  FastAPI reviewer flags both, and now reviews against the standard itself.
+- FastAPI testing guidance runs integration tests against real PostgreSQL (Testcontainers or a CI
+  service) instead of SQLite, rolls each test back, runs the app lifespan (`TestClient` as a context
+  manager or `LifespanManager`), and no longer bans `TestClient` for async endpoints.
+- FastAPI standard corrections: `Field(pattern=…)` (Pydantic v2 removed `regex`), `def` endpoints
+  are for blocking I/O rather than CPU work, `asyncio.to_thread` instead of `get_event_loop()`,
+  `uvicorn_worker.UvicornWorker` (the `uvicorn.workers` module is deprecated), no `ORJSONResponse`,
+  409 for uniqueness conflicts, durable queues instead of `BackgroundTasks` when delivery matters,
+  Ruff as the only formatter, a repository layer only where it helps, and one commit per request.
 - The database reviewer agent no longer runs `EXPLAIN ANALYZE` unguarded: plain `EXPLAIN` by
   default, `ANALYZE` only inside `BEGIN READ ONLY; … ROLLBACK;` on a non-production database, never
   on production without your approval (`EXPLAIN ANALYZE` executes the statement — even a `SELECT`
