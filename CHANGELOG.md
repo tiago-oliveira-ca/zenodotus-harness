@@ -22,6 +22,9 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- The installed global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) no longer carry
+  this checkout's companion-repository rule, which fired in unrelated repos. A test keeps local repo
+  paths out of them.
 - `graphify` reports when a graph was built and whether it came with the repo, and treats one it
   did not build in this session as advisory; impact analysis confirms a shared symbol's callers
   with grep before relying on such a graph.
