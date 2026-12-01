@@ -7,6 +7,13 @@ so earlier history is not listed.
 ## 2026-12-01
 
 ### Added
+- `hooks/zeno-advisor-guard.sh`: the eight read-only reviewer agents that can run shell commands
+  now carry a frontmatter `PreToolUse` hook that blocks commands changing git state (switch,
+  checkout, stash, reset, commit, push, rebase, branch/tag/worktree changes, and more) and commands
+  that move or delete files (`rm`, `mv`, `find -delete`), including inside `bash -c`, while allowing
+  tests, linters and read-only git. Before, only a written rule stopped them, and
+  one reviewer had already stashed in-progress work. Claude Code only; Codex agents have no
+  frontmatter.
 - Skills that read outside content (`zeno-deep-research`, `zeno-skill-scout`, `zeno-browser-qa`,
   `graphify`, `zeno-skill-stocktake`, `zeno-find-skills`, `zeno-github-ops`,
   `zeno-jira-structure-review`, `zeno-e2e-testing`, `zeno-skill-comply`) now carry an "Untrusted input" rule:
