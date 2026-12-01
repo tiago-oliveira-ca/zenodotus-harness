@@ -26,6 +26,8 @@ done
 [ -z "$PY" ] && exit 0
 
 CODEX_ROOT="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)" || exit 0
+# Git Bash hands native Windows Python a POSIX path (/c/Users/...) it cannot resolve.
+if command -v cygpath >/dev/null 2>&1; then CODEX_ROOT="$(cygpath -m "$CODEX_ROOT")"; fi
 
 # The script goes in as `-c` so the hook's stdin reaches Python untouched. Passing the payload
 # through an env var instead fails with E2BIG on Linux once `last_assistant_message` exceeds the

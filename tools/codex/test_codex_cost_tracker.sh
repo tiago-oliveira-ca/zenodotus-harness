@@ -31,6 +31,9 @@ usage() { # input cached write output
   echo '{"type":"event_msg","payload":{"type":"token_count","info":null}}'
   echo "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":$(usage 3000000 1000000 0 100000),\"last_token_usage\":$(usage 2000 600 0 90)}}}"
 } > "$ROLLOUT"
+# Codex on Windows hands the hook a native transcript path; mirror that under Git Bash.
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+ROLLOUT="$(native "$ROLLOUT")"
 
 payload() { # model transcript
   printf '{"session_id":"s1","turn_id":"t1","transcript_path":"%s","cwd":"/x","hook_event_name":"Stop","model":"%s","permission_mode":"default","stop_hook_active":false,"last_assistant_message":"ok"}' "$2" "$1"
@@ -52,13 +55,19 @@ echo '{"type":"session_meta","payload":{}}' > "$TEST_ROOT/empty.jsonl"
 test -z "$(payload gpt-6.2-sol "$TEST_ROOT/empty.jsonl" | bash "$HOOK")"
 test -z "$(echo 'garbage' | bash "$HOOK")"
 # 6. Unwritable metrics directory: exit 0, no output.
+#    Skipped where chmod cannot make a directory read-only (Git Bash on Windows, root).
 RO_HOME="$TEST_ROOT/ro"
 mkdir -p "$RO_HOME/hooks" && cp "$HOOK" "$RO_HOME/hooks/" && chmod 555 "$RO_HOME"
-test -z "$(payload gpt-6.2-sol "$ROLLOUT" | bash "$RO_HOME/hooks/zeno-cost-tracker.sh")"
+if ( : > "$RO_HOME/probe" ) 2>/dev/null; then
+  rm -f "$RO_HOME/probe"
+  echo "skip: read-only directory case (chmod has no effect here)"
+else
+  test -z "$(payload gpt-6.2-sol "$ROLLOUT" | bash "$RO_HOME/hooks/zeno-cost-tracker.sh")"
+  test ! -e "$RO_HOME/metrics"
+fi
 chmod 755 "$RO_HOME"
-test ! -e "$RO_HOME/metrics"
 
-python3 - "$OUT" <<'PY'
+python3 - "$(native "$OUT")" <<'PY'
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
 assert len(rows) == 5, rows
