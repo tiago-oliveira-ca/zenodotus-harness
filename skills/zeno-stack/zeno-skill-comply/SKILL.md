@@ -53,7 +53,10 @@ prompt. This skill measures that gap empirically instead of trusting the documen
    Rules are `BEFORE:AFTER`; each side is `Tool`, `Tool=needle`, or `Tool~needle`. Verdicts are
    PASS / FAIL / N/A (the AFTER step never happened, so ordering was never tested) / AMBIG (one
    call matched both sides — narrow a matcher). Needles are substrings of the whole tool input,
-   paths included, so keep them specific. Exit code is non-zero if any rule FAILED. A FAIL means
+   paths included, so keep them specific. Exit code is 1 if any rule FAILED, and 2 for a malformed
+   rule (no `:`, an empty side, or an empty needle), which stops the whole run instead of being
+   skipped. The rule splits at its first `:`, so a needle cannot contain one (`Bash~http://x`
+   would split inside the URL); match a colon-free part instead. A FAIL means
    the sequence differed from your rule — read it before concluding the agent misbehaved, since
    a wrong rule fails exactly the same way a wrong run does.
 5. **Report** — a self-contained report with the spec, the three prompts, per-scenario compliance

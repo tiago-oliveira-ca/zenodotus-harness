@@ -20,7 +20,8 @@ Needles are substrings of the *whole* tool input, paths included, so a loose nee
 like "test" also matches any file under a directory containing "test". If a rule comes
 back AMBIG, make one side more specific (e.g. `Write~/tests/` rather than `Write~test`).
 
-Exit code: 0 if no rule FAILED, 1 otherwise.
+Exit code: 0 if no rule FAILED, 1 otherwise, 2 for unreadable input or a
+malformed rule (no ":" or an empty side). A malformed rule stops the whole run.
 
 Scope note: this checks *ordering only*, deliberately. Deciding whether a call
 satisfies a spec step is meaning-based work for the model (see the skill's step 4);
@@ -38,6 +39,26 @@ def parse_matcher(text):
             name, _, needle = text.partition(sep)
             return name.strip(), needle.strip().lower()
     return text.strip(), None
+
+
+def rule_error(rule):
+    """Return why a rule is malformed, or None when it is usable.
+
+    A malformed rule must stop the run: skipping it let a typo report
+    "all satisfied rules passed", and an empty side matched every call.
+    """
+    if ":" not in rule:
+        return "expected BEFORE:AFTER"
+    before, _, after = rule.partition(":")
+    for side, text in (("BEFORE", before), ("AFTER", after)):
+        name, needle = parse_matcher(text)
+        if not name and not needle:
+            return f"{side} side is empty"
+        if needle == "":
+            # "Tool~" or "Tool=" with nothing after it: an empty needle is a
+            # substring of every call, so it would match any call to that tool.
+            return f"{side} side has an empty needle after = or ~"
+    return None
 
 
 def matches(call, name, needle):
@@ -76,16 +97,19 @@ def main(argv=None):
               file=sys.stderr)
         return 2
 
-    calls = data.get("calls", data if isinstance(data, list) else [])
+    bad = [(rule, rule_error(rule)) for rule in args.rules if rule_error(rule)]
+    if bad:
+        for rule, why in bad:
+            print(f"invalid rule {rule!r}: {why}", file=sys.stderr)
+        return 2
+
+    calls = data if isinstance(data, list) else data.get("calls", [])
     if not calls:
         print("(timeline is empty — nothing to check)")
         return 1
 
     failed = False
     for rule in args.rules:
-        if ":" not in rule:
-            print(f"[SKIP] {rule} — expected BEFORE:AFTER")
-            continue
         before_m, _, after_m = rule.partition(":")
         before, after = first_index(calls, before_m), first_index(calls, after_m)
         if after is None:

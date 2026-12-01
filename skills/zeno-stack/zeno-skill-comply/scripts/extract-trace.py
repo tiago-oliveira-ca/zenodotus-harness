@@ -123,8 +123,12 @@ def find_codex_transcripts(project_dir):
                             rec = json.loads(line)
                         except json.JSONDecodeError:
                             continue
+                        if not isinstance(rec, dict):
+                            continue
                         if rec.get("type") == "session_meta":
-                            if os.path.abspath((rec.get("payload") or {}).get("cwd", "")) == target:
+                            meta = rec.get("payload")
+                            cwd = meta.get("cwd", "") if isinstance(meta, dict) else ""
+                            if os.path.abspath(cwd) == target:
                                 hits.append(path)
                             break
             except OSError:
@@ -144,6 +148,8 @@ def looks_like_codex(transcript_path):
                     rec = json.loads(line)
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(rec, dict):
+                    continue
                 if rec.get("type") in ("session_meta", "event_msg", "response_item"):
                     return True
                 if "message" in rec:
@@ -162,12 +168,16 @@ def codex_timeline(transcript_path):
                 rec = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if rec.get("type") != "event_msg":
+            if not isinstance(rec, dict) or rec.get("type") != "event_msg":
                 continue
-            payload = rec.get("payload") or {}
+            payload = rec.get("payload")
+            if not isinstance(payload, dict):
+                continue
             if payload.get("type") != "item_completed":
                 continue
-            item = payload.get("item") or {}
+            item = payload.get("item")
+            if not isinstance(item, dict):
+                continue
             kind = item.get("type")
             if kind == "CommandExecution":
                 cmd = item.get("command") or []
@@ -206,7 +216,10 @@ def timeline(transcript_path):
                 record = json.loads(line)
             except json.JSONDecodeError:
                 continue  # partial/interleaved lines are normal in a live transcript
-            content = (record.get("message") or {}).get("content")
+            if not isinstance(record, dict):
+                continue
+            message = record.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
             if not isinstance(content, list):
                 continue
             for block in content:

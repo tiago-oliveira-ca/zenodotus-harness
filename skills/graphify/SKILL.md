@@ -70,11 +70,15 @@ Only when the path is one or more `https://github.com/...` URLs, or several loca
 
 ```bash
 # Detect the correct Python interpreter (handles uv tool, pipx, venv, system installs)
+# Pinned on purpose: an unpinned fetch runs whatever version was last published under this name.
+# Every uv/pip call below uses this pin, including detection: an unversioned `uv tool run`
+# resolves the latest release when no uv-installed copy exists. Bump deliberately after review.
+GRAPHIFY_PIN="graphifyy==0.9.95"
 PYTHON=""
 GRAPHIFY_BIN=$(which graphify 2>/dev/null)
 # 1. uv tool installs — most reliable on modern Mac/Linux
 if [ -z "$PYTHON" ] && command -v uv >/dev/null 2>&1; then
-    _UV_PY=$(uv tool run --from graphifyy python -c "import sys; print(sys.executable)" 2>/dev/null)
+    _UV_PY=$(uv tool run --from "$GRAPHIFY_PIN" python -c "import sys; print(sys.executable)" 2>/dev/null)
     if [ -n "$_UV_PY" ]; then PYTHON="$_UV_PY"; fi
 fi
 # 2. Read shebang from graphify binary (pipx and direct pip installs)
@@ -88,12 +92,9 @@ fi
 # 3. Fall back to python3
 if [ -z "$PYTHON" ]; then PYTHON="python3"; fi
 if ! "$PYTHON" -c "import graphify" 2>/dev/null; then
-    # Pinned on purpose: an unpinned install runs whatever version was last published under this name.
-    # Bump GRAPHIFY_PIN deliberately after reviewing the release.
-    GRAPHIFY_PIN="graphifyy==0.9.95"
     if command -v uv >/dev/null 2>&1; then
         uv tool install "$GRAPHIFY_PIN" -q 2>&1 | tail -3
-        _UV_PY=$(uv tool run --from graphifyy python -c "import sys; print(sys.executable)" 2>/dev/null)
+        _UV_PY=$(uv tool run --from "$GRAPHIFY_PIN" python -c "import sys; print(sys.executable)" 2>/dev/null)
         if [ -n "$_UV_PY" ]; then PYTHON="$_UV_PY"; fi
     else
         # No --break-system-packages fallback: if pip refuses (externally-managed Python), install uv or

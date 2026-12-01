@@ -14,6 +14,15 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- `zeno-skill-comply`'s `check-order.py` no longer reports a pass for a rule it could not check: a
+  rule without `:` or with an empty side now stops the run with exit code 2 (it used to be skipped,
+  or match every call). It also accepts a plain list of calls, and `extract-trace.py` skips
+  malformed transcript lines instead of crashing. Both scripts now have tests.
+- `graphify` always fetches its pinned `graphifyy` version; its interpreter-detection step and the
+  video extra could pull whatever release was newest.
+- `zeno-security-scan` and `/security-scan` pin AgentShield to `1.6.0`, and ask before `--fix`
+  (edits your config) or `--opus` (sends your config to an LLM API). The skill no longer suggests
+  exporting an API key on the command line.
 - `/cost-report`'s summary command failed with a shell syntax error, so it never printed a report.
 - The Codex build of the cost report read `~/.claude/metrics` instead of `~/.codex/metrics`.
 - The cost report now lists sessions with no known rate on an `unpriced` line instead of counting
