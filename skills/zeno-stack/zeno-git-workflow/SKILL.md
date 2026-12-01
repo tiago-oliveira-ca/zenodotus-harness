@@ -193,16 +193,19 @@ doesn't depend on anyone remembering. Set it up once per repo where product code
 # .git/hooks/pre-commit (chmod +x) — or managed by husky / lefthook / pre-commit
 #!/bin/sh
 set -e
-staged=$(git diff --cached --name-only --diff-filter=ACM)
-[ -z "$staged" ] && exit 0
 
 # 1. Format + lint ONLY the staged files (whole-repo runs get bypassed for being slow).
-#    Collect per-language lists first — `xargs -r` is GNU-only, absent on older BSD/macOS.
-js=$(printf '%s\n' "$staged" | grep -E '\.(ts|tsx|js|jsx)$' || true)
-py=$(printf '%s\n' "$staged" | grep -E '\.py$' || true)
-[ -n "$js" ] && printf '%s\n' "$js" | xargs npx biome check
-[ -n "$py" ] && printf '%s\n' "$py" | xargs ruff check
-[ -n "$py" ] && printf '%s\n' "$py" | xargs ruff format --check
+#    Paths travel NUL-separated (-z / xargs -0), so spaces and quotes in filenames survive;
+#    `git diff --quiet` skips a language with nothing staged (no GNU-only empty-input flag);
+#    `npx --no-install` uses the project's pinned Biome and never downloads one.
+staged() { git diff --cached -z --name-only --diff-filter=ACM -- "$@"; }
+if ! git diff --cached --quiet --diff-filter=ACM -- '*.ts' '*.tsx' '*.js' '*.jsx'; then
+  staged '*.ts' '*.tsx' '*.js' '*.jsx' | xargs -0 npx --no-install biome check
+fi
+if ! git diff --cached --quiet --diff-filter=ACM -- '*.py'; then
+  staged '*.py' | xargs -0 ruff check
+  staged '*.py' | xargs -0 ruff format --check
+fi
 
 # 2. Secret-shaped strings in the staged diff, not the working tree
 if git diff --cached | grep -qEi '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*.{8,}'; then

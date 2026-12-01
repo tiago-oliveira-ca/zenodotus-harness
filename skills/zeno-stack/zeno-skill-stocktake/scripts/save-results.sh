@@ -19,28 +19,31 @@ if [[ -z "$results_json" ]]; then
   exit 1
 fi
 
-batch=$(cat)
-if ! jq -e . >/dev/null 2>&1 <<< "$batch"; then
+# Keep the batch in a file, never on argv: `--argjson` puts it on the command line, which fails
+# with E2BIG on Linux once a batch passes 128 KB.
+batch_file=$(mktemp "${TMPDIR:-/tmp}/stocktake-batch.XXXXXX")
+tmp=$(mktemp "${results_json}.XXXXXX")
+trap 'rm -f "$batch_file" "$tmp"' EXIT
+cat > "$batch_file"
+if ! jq -e . >/dev/null 2>&1 < "$batch_file"; then
   printf 'Error: stdin is not valid JSON\n' >&2
   exit 1
 fi
 
 stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
-# First run: the batch itself becomes the results file.
 if [[ ! -f "$results_json" ]]; then
-  jq --arg at "$stamp" '. + {evaluated_at: $at}' <<< "$batch" > "$results_json"
-  exit 0
+  # First run: the batch itself becomes the results file.
+  jq --arg at "$stamp" '. + {evaluated_at: $at}' "$batch_file" > "$tmp"
+else
+  jq --arg at "$stamp" --slurpfile batch "$batch_file" '
+    ($batch[0]) as $b
+    | .evaluated_at = $at
+    | .skills = ((.skills // {}) + ($b.skills // {}))
+    | if $b | has("mode")           then .mode = $b.mode                     else . end
+    | if $b | has("batch_progress") then .batch_progress = $b.batch_progress else . end
+  ' "$results_json" > "$tmp"
 fi
 
-tmp=$(mktemp "${results_json}.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-
-jq --arg at "$stamp" --argjson batch "$batch" '
-  .evaluated_at = $at
-  | .skills = ((.skills // {}) + ($batch.skills // {}))
-  | if $batch | has("mode")           then .mode = $batch.mode                     else . end
-  | if $batch | has("batch_progress") then .batch_progress = $batch.batch_progress else . end
-' "$results_json" > "$tmp"
-
+# Same directory as the target, so the rename is atomic: a crash never leaves a truncated file.
 mv "$tmp" "$results_json"

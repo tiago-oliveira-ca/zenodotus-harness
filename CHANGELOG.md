@@ -22,6 +22,15 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- `graphify` reports when a graph was built and whether it came with the repo, and treats one it
+  did not build in this session as advisory; impact analysis confirms a shared symbol's callers
+  with grep before relying on such a graph.
+- The pre-commit snippet in `zeno-git-workflow` keeps filenames with spaces or quotes intact
+  (NUL-separated paths) and never downloads a tool (`npx --no-install`).
+- `zeno-skill-stocktake`'s `save-results.sh` writes the results file atomically on the first run
+  too, and accepts batches of any size (the batch no longer travels on the command line).
+- CI runs a pinned Ruff (`ruff.toml`, version set in the workflow) for lint and format on every
+  Python file; the existing files were reformatted in a separate mechanical commit.
 - The FastAPI standard now requires object-level authorization: every handler that takes a
   resource id loads it through a query scoped to the caller and answers 404 for someone else's
   object, with a second-user negative test; server-owned fields stay out of write schemas. The

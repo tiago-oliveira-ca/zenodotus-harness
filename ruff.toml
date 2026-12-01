@@ -1,0 +1,10 @@
+# Ruff is the one formatter and linter (code-standards/python). CI installs the exact version
+# named in .github/workflows/ci.yml; bump both together.
+target-version = "py38"   # hooks, installers and skill scripts must run on Python 3.8+
+include = ["*.py"]        # Markdown code examples in skills are not formatted
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[per-file-target-version]
+"tools/codex/*.py" = "py311"   # the Codex build needs tomllib (3.11+)

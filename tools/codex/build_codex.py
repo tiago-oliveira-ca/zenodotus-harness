@@ -20,9 +20,8 @@ import os
 import pathlib
 import shutil
 import sys
-from typing import TypedDict
-
 import tomllib
+from typing import TypedDict
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FOLD_MAP_PATH = ROOT / "tools" / "codex" / "fold-map.toml"
