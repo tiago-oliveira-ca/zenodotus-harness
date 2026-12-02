@@ -14,7 +14,13 @@ Axum is the recommended web framework, built on Tokio and Tower.
 
 ```rust
 // src/features/users/handler.rs
-use axum::{extract::{Path, State}, http::StatusCode, response::Json, Router};
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::Json,
+    routing::{get, post},
+    Router,
+};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {

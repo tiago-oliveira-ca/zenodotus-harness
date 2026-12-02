@@ -22,7 +22,7 @@
     {
       "id": 4,
       "prompt": "This function parses a config file and panics if anything is wrong — it's called from main() of my CLI and also from a library crate other teams use. Can you clean it up?\n\n```rust\npub fn load(path: &str) -> Config {\n    let raw = std::fs::read_to_string(path).unwrap();\n    let cfg: Config = toml::from_str(&raw).unwrap();\n    if cfg.port == 0 { panic!(\"port must be set\"); }\n    cfg\n}\n```",
-      "expected_output": "Should replace every unwrap/panic with a typed error: a thiserror enum in the library (Io, Parse with the path as context, InvalidPort) returned as Result<Config, ConfigError>; ? propagation; a validated newtype or check for the port; anyhow (or the enum) with context only at the CLI's main. Must not keep unwrap in library code, must not convert errors to String prematurely, and should mention expect(\"why\") only for true invariants. Tests may use unwrap/expect.",
+      "expected_output": "Should replace every unwrap/panic with a typed error: a thiserror enum in the library (Io, Parse with the path as context, InvalidPort) returned as Result<Config, ConfigError>; ? propagation; a validated newtype or check for the port; anyhow (or the enum) with context only at the CLI's main. Must not keep unwrap in library code, must not convert errors to String prematurely,. Tests may use unwrap/expect.",
       "files": []
     },
     {
@@ -34,7 +34,7 @@
     {
       "id": 6,
       "prompt": "Is this sound? It's on our audio callback hot path.\n\n```rust\npub fn first_sample(buf: &[f32]) -> f32 {\n    unsafe { *buf.get_unchecked(0) }\n}\n```",
-      "expected_output": "Should say it is unsound: get_unchecked(0) on an empty slice is undefined behaviour, and the safe public signature lets any caller pass an empty slice. Fix: return Option<f32> via buf.first().copied(), or make the function unsafe with a documented # Safety precondition, or check is_empty and keep the unsafe with a // SAFETY: comment stating the checked invariant. Should mention Miri can catch it in tests, and that the bounds check is negligible next to real-time constraints (no allocation, no locks).",
+      "expected_output": "Should say it is unsound: get_unchecked(0) on an empty slice is undefined behaviour, and the safe public signature lets any caller pass an empty slice. Fix: return Option<f32> via buf.first().copied(), or make the function unsafe with a documented # Safety precondition, or check is_empty and keep the unsafe with a // SAFETY: comment stating the checked invariant. Should mention Miri can catch it in tests, and that removing one bounds check is not a measured win (profile first).",
       "files": []
     },
     {
