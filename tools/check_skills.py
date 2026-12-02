@@ -55,7 +55,7 @@ def untrusted_input_problem(body):
 
 
 def check(root):
-    """Return the list of problems for every SKILL.md under root/skills."""
+    """Return the problems for every SKILL.md under root/skills and every root/commands/*.md."""
     bad = []
     for skill in sorted((root / "skills").rglob("SKILL.md")):
         text = skill.read_text(encoding="utf-8")
@@ -82,6 +82,14 @@ def check(root):
         problem = untrusted_input_problem(text[m.end() :])
         if problem:
             bad.append(f"{rel}: {problem}")
+    # Commands read outside content too (PR lists, session files): same rule, no frontmatter rules.
+    commands = root / "commands"
+    for command in sorted(commands.glob("*.md")) if commands.is_dir() else []:
+        text = command.read_text(encoding="utf-8")
+        m = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
+        problem = untrusted_input_problem(text[m.end() :] if m else text)
+        if problem:
+            bad.append(f"{command.relative_to(root).as_posix()}: {problem}")
     return bad
 
 
