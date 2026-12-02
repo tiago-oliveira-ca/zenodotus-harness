@@ -412,6 +412,8 @@ state is a `Clone` struct of `Arc`-wrapped services injected via `State`.
 when the router is built ("Path segments must not start with `:`") — observed on axum 0.8.9.
 
 ```rust
+use axum::{routing::get, Router};
+
 Router::new().route("/users/{id}", get(get_user)) // ✅ axum 0.8
 // Router::new().route("/users/:id", …)           // ❌ panics at startup on 0.8
 ```

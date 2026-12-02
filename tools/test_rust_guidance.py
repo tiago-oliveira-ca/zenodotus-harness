@@ -6,6 +6,7 @@ work; `unwrap_used = "deny"` fails clippy.
 """
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -32,6 +33,15 @@ class AxumTests(unittest.TestCase):
         )
         self.assertNotRegex(live, r'\.route\("[^"]*/:\w+')
         self.assertRegex(all_markdown(), r'\.route\("[^"]*/\{\w+\}')
+
+    def test_router_examples_import_routing(self):
+        fences = re.findall(r"```rust\n(.*?)```", all_markdown(), re.S)
+        for block in fences:
+            if re.search(r"\b(get|post)\(", block) and ".route(" in block:
+                with self.subTest(block=block[:60]):
+                    self.assertRegex(block, r"routing::(\{[^}]*\bget\b|get\b)")
+                    if re.search(r"\bpost\(", block):
+                        self.assertRegex(block, r"routing::(\{[^}]*\bpost\b|post\b)")
 
     def test_colon_syntax_warning(self):
         self.assertRegex(flat(SKILL), r"(?i)`/:id`[^.]*panic")
@@ -92,6 +102,13 @@ class EvalTests(unittest.TestCase):
         for topic in ("unwrap", "await", "unsafe", "axum"):
             with self.subTest(topic=topic):
                 self.assertIn(topic, prompts)
+        keys = {e["id"]: e["expected_output"] for e in evals}
+        self.assertNotIn(
+            "expect(", keys[4], "eval 4 has no invariant to justify expect"
+        )
+        self.assertNotIn(
+            "no allocation", keys[6], "the skill teaches no real-time rules"
+        )
         ids = [e["id"] for e in evals]
         self.assertEqual(len(ids), len(set(ids)))
 

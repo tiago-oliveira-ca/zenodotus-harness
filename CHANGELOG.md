@@ -29,6 +29,9 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- The Rust standard's Axum router example now imports `axum::routing::{get, post}`, so it compiles as
+  written, and two Rust eval answer keys no longer require points their prompts and the skill don't
+  support.
 - The Rust standard's Axum example used the 0.7 route syntax `/:id`, which panics at startup on the
   axum 0.8 it recommends; examples now use `/{id}`, and the skill says why. The panic policy is
   consistent (no `unwrap` in production, `expect("why")` for invariants, tests may unwrap), lints move to
