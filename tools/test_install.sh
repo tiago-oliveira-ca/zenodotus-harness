@@ -55,6 +55,7 @@ path = sys.argv[1]
 data = json.load(open(path, encoding="utf-8"))
 data["hooks"].setdefault("PreToolUse", []).append({"hooks": [{"type": "command", "command": "/home/u/.config/iterm2/cc-status"}]})
 data["permissions"] = {"allow": ["Bash(ls:*)"], "deny": ["Read(.env)", "Bash(curl:*)"]}
+data["model"] = "opus"  # the user's choice: never changed, and no advisorModel added
 json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
 SEED
 
@@ -159,6 +160,8 @@ assert count(claude["PreToolUse"], "iterm2/cc-status") == 1, "user's own PreTool
 assert "PreToolUse" not in codex, "enforcement hooks are Claude Code only"
 perms = json.load(open(sys.argv[1]))["permissions"]
 assert perms["allow"] == ["Bash(ls:*)"], perms
+settings = json.load(open(sys.argv[1]))
+assert settings.get("model") == "opus" and "advisorModel" not in settings, "installer must not set the model"
 assert "Bash(curl:*)" in perms["deny"], "user's deny rule lost"
 for rule in ("Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa)",
              "Read(~/.aws/credentials)", "Read(**/.npmrc)", "Read(**/.kube/config)",

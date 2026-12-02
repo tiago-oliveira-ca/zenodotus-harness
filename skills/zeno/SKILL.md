@@ -296,11 +296,14 @@ skills, each invocable on its own:
 - **`zeno-debug`** — root-cause-first debugging (Gate 3 escape hatch)
 - **`zeno-verify`** — goal-backward evidence gate (Gate 4 / Review)
 
-Alongside the method skills, **`agents/REGISTRY.md`** is the specialist-selection registry — 24
+Alongside the method skills, **`agents/REGISTRY.md`** is the specialist-selection registry — 26
 bounded-domain agents (reviewers, resolvers, analysts, pipeline-stage guides), each with an explicit contract
 (`agents/_agent-template.md`: mission, non-responsibilities, tools, handoff rules, proof criteria).
 Selected at Scope (minimum sufficient expertise) and consulted again at Review (an independent
-pass) — never spawned ad hoc outside the registry.
+pass) — never spawned ad hoc outside the registry. For cheap orientation before reading code, the two
+Haiku Advisors fit Scope and Execution: `zeno-repo-map` (layout, entry points, where a concern lives)
+and `zeno-call-sites` (every usage of a symbol, before changing it) — after `graphify`/codemaps when
+those exist.
 
 ## Invocation — start / resume / status / review
 

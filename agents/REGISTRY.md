@@ -35,7 +35,7 @@ to the human. Retain the disposition and dissent on the active card; agent votin
 
 Use `skills/zeno/references/evidence-contract.md` for required evidence, unavailable reviewers and
 gate results. Attempted delegation never establishes an independent pass. The caller supplies these
-contracts with the assignment rather than duplicating them in all 24 agent files. On Codex, the
+contracts with the assignment rather than duplicating them in all 26 agent files. On Codex, the
 portable `zeno` references carry the same contract even though this registry and the authoring
 template are not installed. Host instruction hierarchy and permissions remain controlling.
 
@@ -80,15 +80,17 @@ actual changes and untracked files, and record the reviewed content snapshot.
 | Feature/refactor → file-level implementation plan | `zeno-planner` | Advisor | (hand-off target, not source) |
 | Post-hoc PR test-coverage review | `zeno-pr-test-analyzer` | Advisor | Execution-time test-first policy → `zeno-tdd-guide` |
 | Inline comment accuracy/rot audit | `zeno-comment-analyzer` | Advisor | External docs → `zeno-doc-updater` |
+| Cheap repository orientation (layout, entry points, build/test commands, where a concern lives) — Haiku | `zeno-repo-map` | Advisor | Usages of one symbol → `zeno-call-sites`; existing graph → `graphify` |
+| Every usage of one symbol, dynamic uses first — Haiku | `zeno-call-sites` | Advisor | Whole-repo orientation → `zeno-repo-map`; transitive impact → `graphify` |
 | Swallowed-error/bad-fallback detection | `zeno-silent-failure-hunter` | Advisor | (deep-dive target for reviewers' error-handling sections) |
 | Type/data-model invariant design quality | `zeno-type-design-analyzer` | Advisor | Surface type-safety lint stays with the language reviewers |
 
 ## Maturity tiers
 
 - **Advisor** — read-only tools (`Read`/`Grep`/`Glob`[/`Bash`]), no `Write`/`Edit`. Recommends;
-  never touches code. 11 of 24 agents.
+  never touches code. 13 of 26 agents.
 - **Owner** — has `Write`/`Edit`, scope bounded by an explicit Constraints statement in its own
-  file. Executes within its stated domain. 13 of 24 agents.
+  file. Executes within its stated domain. 13 of 26 agents.
 - **Authority** — deliberately unused. See below.
 
 ### Why no Authority tier

@@ -4,6 +4,15 @@ All notable changes to Zenodotus, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This repository starts from a single squashed commit,
 so earlier history is not listed.
 
+## 2026-12-02
+
+### Added
+- Two read-only Haiku agents, `zeno-repo-map` (layout, entry points, build/test commands, where a
+  concern lives) and `zeno-call-sites` (every usage of a symbol, dynamic uses first), take cheap
+  mapping off the main model. `/model-route` documents the Sonnet 5.5 + Opus 5.5 advisor pairing as a
+  per-project `.claude/settings.json` choice (the installer never sets a model) and limits
+  `isolation: worktree` to parallel experiments.
+
 ## 2026-12-01
 
 ### Added

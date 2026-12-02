@@ -106,7 +106,7 @@ live in `skills/zeno/references/arbitration.md` and `evidence-contract.md`.
   (test specification documents).
 - **Standalone skills** — `puml-diagrams`, `software-architecture-progression`, `github-circleci-standards`,
   `graphify`, `documenting-code` (+ `/docs-drift`).
-- **24 agents** — bounded-domain specialists with explicit contracts, selected through `agents/REGISTRY.md` at
+- **26 agents** — bounded-domain specialists with explicit contracts, selected through `agents/REGISTRY.md` at
   Scope and Review.
 - **25 commands** — `/zeno`, `/docs-drift`, `/skill-evals`, plus dev and session tooling.
 - **Hooks** — `zeno-session-start.sh` keeps the loop always-on and notes when a `.zeno/` thread exists
