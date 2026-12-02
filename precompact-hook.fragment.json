@@ -1,0 +1,12 @@
+{
+  "PreCompact": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "bash \"$HOME/.claude/hooks/zeno-precompact.sh\""
+        }
+      ]
+    }
+  ]
+}

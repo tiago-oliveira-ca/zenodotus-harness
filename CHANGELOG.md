@@ -7,6 +7,10 @@ so earlier history is not listed.
 ## 2026-12-02
 
 ### Added
+- Claude Code: `zeno-precompact.sh` (PreCompact) makes every compaction — manual `/compact` and
+  automatic — follow the `zeno-context-compaction` rubric (Task-State lines, exact values, approvals
+  and refusals kept) and carry the branch, uncommitted-path count and active `.zeno` card paths. It
+  injects no repository text; your own `/compact` instructions are appended.
 - Claude Code: `zeno-failure-tracker.sh` counts identical failing shell commands per session and, on
   the third, tells the model to stop patching and run `zeno-debug` phase 1; every Bash call is logged to
   `~/.claude/metrics/events.jsonl` without its arguments or output. `zeno-statusline.sh` is an opt-in

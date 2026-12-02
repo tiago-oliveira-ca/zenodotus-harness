@@ -45,7 +45,7 @@ alias does not count: the installers execute every candidate and skip stubs.
 
 - **`--target claude`** (default): copies `skills/`, `agents/`, `commands/` and the Claude-target `hooks/*.sh`
   into `~/.claude` (override with `CLAUDE_HOME`), installs `CLAUDE.md` (saving `CLAUDE.md.bak-<timestamp>`
-  first if it differs), and registers the SessionStart, Stop, PreToolUse and PostToolUse hooks in
+  first if it differs), and registers the SessionStart, Stop, PreToolUse, PostToolUse and PreCompact hooks in
   `settings.json` through the hook fragments. It adds secret-file deny rules and preserves your
   existing hooks and permissions. Repeated installs are idempotent and report files left behind
   after a prune.
@@ -123,7 +123,9 @@ live in `skills/zeno/references/arbitration.md` and `evidence-contract.md`.
   session and, on the third, tells the model to stop patching and run `zeno-debug`; it logs each Bash
   call (program name, exit code — never arguments or output) to `~/.claude/metrics/events.jsonl`.
   `zeno-statusline.sh` is an opt-in status line (model, cost, context %, failures): install with
-  `ZENO_STATUSLINE=1` to wire it when you have no status line.
+  `ZENO_STATUSLINE=1` to wire it when you have no status line. `zeno-precompact.sh` (PreCompact) gives every
+  compaction, manual or automatic, the `zeno-context-compaction` rubric plus the branch, the number of
+  uncommitted paths and the active `.zeno` card paths (never file contents).
 
 ## Using it
 

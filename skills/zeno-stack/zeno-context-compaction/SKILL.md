@@ -28,8 +28,12 @@ decisions, open items, exact values and next step must survive. Chat narration m
 - The zeno SessionStart hook injects the static loop mandate and, when `.zeno/project.md` exists, a
   pointer to it plus the sanitized branch name. Read Goal, Next step and active-card contents from
   disk when resuming.
-- Nothing documented lets a `CLAUDE.md` section steer the summarizer, so pass this rubric through
-  `/compact <instructions>` when you want it applied.
+- On Claude Code, Zenodotus's `zeno-precompact.sh` PreCompact hook prints this rubric (short form)
+  plus a sanitized snapshot — branch, uncommitted-path count, active card paths — and Claude Code
+  uses that output as the compaction instructions for manual `/compact` and automatic compaction
+  alike. Your own `/compact <instructions>` text is appended to it. A `CLAUDE.md` section does not
+  steer the summarizer; the hook does. Elsewhere (Codex, or with the hook removed) pass this rubric
+  through `/compact <instructions>` yourself.
 
 ## Recover state before history
 
@@ -147,7 +151,7 @@ the next session knows what is guessed rather than known.
 | Dropping an approval or a refusal as chatter | Authorization state is never dropped |
 | Compacting with a dirty tree and no record of it | Record the branch, commit and working-tree state first |
 | Carrying a pass forward without its revision or required-review availability | Preserve evidence IDs, applicability and pending review in the existing Task-State lines |
-| Assuming a `CLAUDE.md` section steers the summarizer | Pass the rubric through `/compact <instructions>` |
+| Assuming a `CLAUDE.md` section steers the summarizer | The PreCompact hook supplies the rubric on Claude Code; elsewhere pass it through `/compact <instructions>` |
 | Leaving the next step vague | A concrete first action |
 
 ## Rationalizations — Excuse | Reality-check
