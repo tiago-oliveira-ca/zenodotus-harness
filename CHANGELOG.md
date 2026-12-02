@@ -13,6 +13,11 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Worker guidance: FastAPI recommends bounded, time-boxed fan-out, one session per concurrent task and a
+  durable-job path; Airflow sets `execution_timeout`, timezone-aware start dates, overlap control and an
+  idempotent interval write; the Facade charge carries an idempotency key; the process-pool example has
+  a `__main__` guard; the RabbitMQ operations reference lists worker lag signals and which metrics
+  endpoint serves per-queue data.
 - Codex now gets `zeno-repo-map` and `zeno-call-sites`; a test fails when an agent or command has no Codex
   mapping. Their text no longer assumes the Haiku model.
 - `zeno-enforce.sh` judges a heredoc by what receives it. Text for a plain `cat`, `tee`, `git commit`,

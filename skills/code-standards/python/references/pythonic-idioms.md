@@ -222,6 +222,11 @@ def process_all(datasets: list[list[int]]) -> list[int]:
     with concurrent.futures.ProcessPoolExecutor() as executor:
         return list(executor.map(process_data, datasets))
 
+# Spawned workers re-import this module, so start the pool only under the guard. In a service,
+# create one pool at startup and reuse it; do not build one per request.
+if __name__ == "__main__":
+    process_all([[1, 2], [3, 4]])
+
 # I/O-bound, async-native: asyncio — bounded, time-boxed, fail-fast (see references/workers.md §3)
 async def fetch_all(urls: list[str], limit: int = 10) -> dict[str, str]:
     sem = asyncio.Semaphore(limit)

@@ -156,22 +156,25 @@ Convert the interface of a class into another interface that clients expect.
 # Target interface (what our domain expects)
 class PaymentGateway(ABC):
     @abstractmethod
-    def charge(self, amount: Money, card_token: str) -> PaymentResult: ...
+    def charge(self, amount: Money, card_token: str, idempotency_key: str) -> PaymentResult: ...
 
 # Adaptee (third-party library with incompatible interface)
 class StripeClient:
-    def create_charge(self, amount_cents: int, currency: str, source: str) -> dict: ...
+    def create_charge(
+        self, amount_cents: int, currency: str, source: str, idempotency_key: str
+    ) -> dict: ...
 
 # Adapter
 class StripePaymentAdapter(PaymentGateway):
     def __init__(self, stripe_client: StripeClient):
         self._stripe = stripe_client
 
-    def charge(self, amount: Money, card_token: str) -> PaymentResult:
+    def charge(self, amount: Money, card_token: str, idempotency_key: str) -> PaymentResult:
         raw = self._stripe.create_charge(
             amount_cents=int(amount.amount * 100),
             currency=amount.currency.lower(),
             source=card_token,
+            idempotency_key=idempotency_key,
         )
         return PaymentResult(
             success=raw["status"] == "succeeded",
@@ -251,11 +254,14 @@ class CheckoutFacade:
         self._inventory = inventory_service
         self._notify = notification_service
 
-    def checkout(self, cart_id: CartId, payment_token: str) -> Order:
+    def checkout(self, cart_id: CartId, payment_token: str, attempt_id: str) -> Order:
         cart = self._cart.get(cart_id)
         self._inventory.reserve(cart.items)
         try:
-            payment = self._payment.charge(cart.total, payment_token)
+            # attempt_id is stored before this call; reuse it only to retry the same amount and token.
+            # A new token or amount needs a new one. Reserve, convert and notify must also be safe to
+            # repeat (python/references/workers.md §4).
+            payment = self._payment.charge(cart.total, payment_token, idempotency_key=attempt_id)
             order = self._cart.convert_to_order(cart, payment)
             self._notify.send_confirmation(order)
             return order
