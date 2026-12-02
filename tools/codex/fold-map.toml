@@ -51,7 +51,7 @@ glob = "skills/**/evals/evals.json"
 reason = "Test fixtures for commands/skill-evals.md's grading harness; travel with it, out of scope."
 
 # ---------------------------------------------------------------------------------------------
-# agents/ -> folded into the domain-owning skill (24 entries, matches agents/REGISTRY.md exactly)
+# agents/ -> folded into the domain-owning skill (26 entries, matches agents/REGISTRY.md exactly)
 # ---------------------------------------------------------------------------------------------
 
 [[agents]]
@@ -77,6 +77,12 @@ name = "zeno-build-error-resolver"
 tier = "Owner"
 target = "skills/zeno-stack/zeno-build-resolver/SKILL.md"   # NEW skill - no existing home
 section_title = "Build/type error resolution (folded from zeno-build-error-resolver)"
+
+[[agents]]
+name = "zeno-call-sites"
+tier = "Advisor"
+target = "skills/zeno/references/impact-analysis.md"
+section_title = "Usages of one symbol (folded from zeno-call-sites)"
 
 [[agents]]
 name = "zeno-comment-analyzer"
@@ -167,6 +173,12 @@ name = "zeno-refactor-cleaner"
 tier = "Owner"
 target = "skills/zeno-stack/zeno-refactor-cleanup/SKILL.md"   # NEW skill - no existing home
 section_title = "Dead-code/duplication removal (folded from zeno-refactor-cleaner)"
+
+[[agents]]
+name = "zeno-repo-map"
+tier = "Advisor"
+target = "skills/zeno-stack/zeno-codebase-onboarding/SKILL.md"
+section_title = "Quick repository orientation (folded from zeno-repo-map)"
 
 [[agents]]
 name = "zeno-security-reviewer"
