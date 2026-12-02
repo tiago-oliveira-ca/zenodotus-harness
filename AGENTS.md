@@ -15,7 +15,7 @@ re-run the installer (`./install.sh --target codex`, or `install-codex.sh` direc
 
 ## Why Codex looks different from Claude Code here
 
-Codex has no per-file, tool-scoped subagent primitive — unlike Claude Code's `agents/*.md` (24
+Codex has no per-file, tool-scoped subagent primitive — unlike Claude Code's `agents/*.md` (26
 bounded specialists, each with a declared `tools:`/`model:` grant, dispatched via the Task tool and
 selected through `agents/REGISTRY.md`). Codex also deprecated its `~/.codex/prompts/*.md`
 custom-prompt mechanism in favor of Skills. So on Codex:

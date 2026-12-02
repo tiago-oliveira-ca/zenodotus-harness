@@ -63,7 +63,7 @@ model: ...
 ---
 
 ## Prompt Defense Baseline
-<The shared 6-bullet security block — identical across all 24 agents, placed immediately after
+<The shared 6-bullet security block — identical across all 26 agents, placed immediately after
 frontmatter (established convention, verified byte-for-byte identical across every existing
 agent). Copy it verbatim from any existing agent; do not reword it per-agent.>
 

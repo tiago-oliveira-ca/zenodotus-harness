@@ -38,6 +38,32 @@ lever FrugalGPT/RouteLLM/Hybrid-LLM cascade research reports 40-98% cost reducti
 only genuinely hard or risky work to the expensive tier, and re-checking that boundary against
 measured outcomes rather than setting it once and trusting it forever.
 
+## Session model and advisor — a per-project choice
+
+The table picks a tier for a *task*. The *session's* default model is the user's or the project's
+choice; Zenodotus's installer never sets `model` or `advisorModel`. When a project wants routine work
+cheaper without losing the hard calls, recommend this in that project's `.claude/settings.json`:
+
+```json
+{ "model": "sonnet", "advisorModel": "opus" }
+```
+
+Sonnet 5.5 does the work and consults Opus 5.5 at the moments the model judges risky (before
+committing to an approach, after repeated errors, before declaring done). Claude Code decides when;
+nothing caps or forces calls. The advisor must rank **at or above** the main model, so an Opus 5.5
+session can only take Opus 5+ or Fable as advisor. The advisor is experimental and flag-gated
+(Anthropic API, Claude Platform on AWS, Claude Models on Google Cloud); `/advisor` shows whether it
+is available, and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` turns it off. One session only:
+`claude --model sonnet --advisor opus`.
+
+For read-only mapping inside any session, delegate to the Haiku Advisors instead of spending the
+main model: `zeno-repo-map` (orientation) and `zeno-call-sites` (usages of one symbol).
+
+**`isolation: worktree`** (agent frontmatter or a one-off Agent call) gives a subagent its own
+checkout branched from the default branch, not your `HEAD`. Use it only for parallel experiments
+whose result you will compare or cherry-pick; never on agents that fix the current tree
+(their edits would land in a separate checkout).
+
 ## `--budget` is a ceiling, not a suggestion
 
 `--budget low|med|high` caps the recommendation — it does not just get echoed back unused:

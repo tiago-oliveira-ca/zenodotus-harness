@@ -274,7 +274,7 @@ done
 [ "$drift" = 0 ] && echo "  ✓ name-set drift check clean (skills/agents/commands/hooks)"
 sk=$(list_names "$DEST/skills" dirs | wc -l | tr -d ' ')
 # Exclude _agent-template.md and REGISTRY.md — reference files, not agents, so this count
-# matches the "24 agents" the docs state rather than the 26 files actually in the directory.
+# matches the "26 agents" the docs state rather than the 28 files actually in the directory.
 ag=$(ls "$DEST/agents" | grep -v -e '^_agent-template\.md$' -e '^REGISTRY\.md$' | wc -l | tr -d ' ')
 cm=$(ls "$DEST/commands" | wc -l | tr -d ' ')
 echo "  · installed surface: skills=$sk agents=$ag commands=$cm hooks=$(list_names "$DEST/hooks" sh | wc -l | tr -d ' ')"
