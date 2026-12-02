@@ -208,7 +208,7 @@ def repeat(times: int):
 |---|---|---|
 | I/O-bound, many blocking calls (HTTP, file I/O) | `ThreadPoolExecutor` | GIL releases during I/O waits; threads are cheap here |
 | CPU-bound (heavy computation) | `ProcessPoolExecutor` | The GIL blocks CPU parallelism in threads; separate processes bypass it |
-| I/O-bound, high concurrency, async-native libraries | `asyncio` + `asyncio.gather` | Single-threaded event loop scales to thousands of concurrent waits without thread overhead |
+| I/O-bound, high concurrency, async-native libraries | `asyncio` + `TaskGroup` + `Semaphore` | Single-threaded event loop scales to thousands of concurrent waits; bound the fan-out (`references/workers.md` §3) |
 
 ```python
 # I/O-bound: threads
@@ -222,11 +222,19 @@ def process_all(datasets: list[list[int]]) -> list[int]:
     with concurrent.futures.ProcessPoolExecutor() as executor:
         return list(executor.map(process_data, datasets))
 
-# I/O-bound, async-native: asyncio
-async def fetch_all(urls: list[str]) -> dict[str, str]:
-    tasks = [fetch_async(url) for url in urls]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-    return dict(zip(urls, results))
+# I/O-bound, async-native: asyncio — bounded, time-boxed, fail-fast (see references/workers.md §3)
+async def fetch_all(urls: list[str], limit: int = 10) -> dict[str, str]:
+    sem = asyncio.Semaphore(limit)
+    results: dict[str, str] = {}
+
+    async def one(url: str) -> None:
+        async with sem, asyncio.timeout(10):
+            results[url] = await fetch_async(url)
+
+    async with asyncio.TaskGroup() as tg:     # a failure cancels the rest and raises ExceptionGroup
+        for url in urls:
+            tg.create_task(one(url))
+    return results
 ```
 
 ---

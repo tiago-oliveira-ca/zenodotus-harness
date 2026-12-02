@@ -66,6 +66,14 @@ GET    /api/v1/orders?status=active&sort=volume&limit=20&offset=0
 *PATCH can be made idempotent with careful implementation (e.g. set-to-value rather than
 increment-by-value semantics).
 
+**Retried POSTs need an `Idempotency-Key`.** A client that loses the response to a POST cannot know
+whether it took effect, so it retries. Accept an `Idempotency-Key` header on non-idempotent writes
+and store `(key UNIQUE, request_hash, status, response)`: a repeat with the same hash returns the
+stored response; the same key with a different body returns `422` (or `409` while the first request
+is still in progress). Expire keys after a window you document (e.g. 24 h). **Webhook receivers**
+deduplicate on the provider's event ID: insert `UNIQUE (provider, event_id)` first, skip on
+conflict, then process. Worker-side details: `code-standards/python/references/workers.md` §4.
+
 ```
 # Success
 200 OK                    — GET, PUT, PATCH (with response body)

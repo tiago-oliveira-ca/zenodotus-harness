@@ -37,6 +37,7 @@ For deeper, non-framework-specific Python material, load the matching file in `r
 |---|---|
 | DDD, Clean/Hexagonal Architecture, SOLID, ports & adapters, design patterns in idiomatic Python | `references/ddd-clean-architecture.md` |
 | Strategic DDD (bounded contexts, context mapping, EventStorming), TDD practice, BDD/Gherkin, Kafka event-driven testing | `references/ddd-tdd-bdd-workflow.md` |
+| Workers and background jobs — execution-model choice, lifecycle and graceful shutdown, structured concurrency (TaskGroup, Semaphore, timeouts), the idempotency handshake (inbox, `Idempotency-Key`, intent → call → reconcile), worker test matrix | `references/workers.md` |
 | Pythonic structural idioms — EAFP vs LBYL, advanced typing (`Protocol`, `TypeVar`), exception chaining, custom context managers, generators, dataclasses, decorators, concurrency model choice (threads/processes/asyncio), package layout, `__slots__` | `references/pythonic-idioms.md` |
 
 For domain modeling, Clean/Hexagonal Architecture, SOLID applied to Python specifically, or

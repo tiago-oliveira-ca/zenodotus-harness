@@ -24,7 +24,7 @@ properties). For a concrete, fully-worked Python implementation using `pika`, se
 `frameworks/python-pika.md` — it mirrors this file's section structure section-for-section.
 
 **Kafka work is out of scope here.** This skill is authoritative for AMQP-specific
-mechanics (idempotent consumers via `message_id` + a dedup store, manual-ack/DLX retry
+mechanics (idempotent consumers via `message_id` + an inbox row in the business transaction, manual-ack/DLX retry
 topology). For Kafka's own model — per-partition ordering, schema-registry
 compatibility, consumer-driven contract testing — see the Kafka event-driven testing
 section of `../python/references/ddd-tdd-bdd-workflow.md`.

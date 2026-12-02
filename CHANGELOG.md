@@ -27,6 +27,13 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- `code-standards/python/references/workers.md`: one owner for Python worker engineering —
+  choosing the simplest execution model (no new task framework by default), lifecycle and graceful
+  shutdown, structured concurrency (TaskGroup, Semaphore, timeouts, one session per task), the
+  idempotency handshake (inbox row, `Idempotency-Key`, intent → call → reconcile, fencing), the
+  API → worker path (202, job created in the request's transaction) and the worker test matrix.
+  Routed from `code-standards` for any consumer, background job, scheduler or relay;
+  `zeno-api-design` now teaches `Idempotency-Key` and webhook event-id deduplication.
 - Claude Code: `zeno-precompact.sh` (PreCompact) makes every compaction — manual `/compact` and
   automatic — follow the `zeno-context-compaction` rubric (Task-State lines, exact values, approvals
   and refusals kept) and carry the branch, uncommitted-path count and active `.zeno` card paths. It

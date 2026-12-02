@@ -169,7 +169,7 @@ import random
 import time
 import pika
 
-def run_consumer(stop: "threading.Event") -> None:
+def run_consumer(stop: "threading.Event", on_message=on_message) -> None:
     delay = 1
     while not stop.is_set():
         conn = None
@@ -187,7 +187,8 @@ def run_consumer(stop: "threading.Event") -> None:
         except (pika.exceptions.AMQPConnectionError,   # incl. StreamLostError, ConnectionClosedByBroker
                 pika.exceptions.AMQPChannelError):     # incl. ChannelClosedByBroker (consumer_timeout),
                                                        # NackError/UnroutableError from the DLQ publish
-            time.sleep(delay + random.random())     # backoff with jitter, capped
+            if stop.wait(delay + random.random()):  # backoff with jitter; wakes at once on SIGTERM
+                break
             delay = min(delay * 2, 30)
         finally:
             if conn is not None and conn.is_open:
