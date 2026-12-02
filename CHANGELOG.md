@@ -13,6 +13,8 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Codex now gets `zeno-repo-map` and `zeno-call-sites`; a test fails when an agent or command has no Codex
+  mapping. Their text no longer assumes the Haiku model.
 - `zeno-enforce.sh` judges a heredoc by what receives it. Text for a plain `cat`, `tee`, `git commit`,
   `git tag` or `gh pr|issue|release` text command is no longer denied for naming a credential file,
   unless the same command could run the file it writes; `python` bodies are checked by their quoted
