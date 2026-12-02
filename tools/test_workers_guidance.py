@@ -181,5 +181,48 @@ class MigrationBackfillTests(unittest.TestCase):
         self.assertRegex(flat(MIGRATIONS), r"(?i)outside (a|any) transaction")
 
 
+WORKERS = SKILLS / "code-standards/python/references/workers.md"
+API = SKILLS / "zeno-stack/zeno-api-design/SKILL.md"
+
+
+class WorkersReferenceTests(unittest.TestCase):
+    def test_sections(self):
+        body = text(WORKERS)
+        for heading in (
+            "## 1. Choose the simplest execution model",
+            "## 2. Lifecycle",
+            "## 3. Structured concurrency",
+            "## 4. Idempotency handshake",
+            "## 5. Retries and failures",
+            "## 6. API → worker",
+            "## 7. Tests that gate worker code",
+        ):
+            self.assertIn(heading, body)
+        for phrase in (
+            "SIGTERM",
+            "TaskGroup",
+            "Semaphore",
+            "asyncio.timeout",
+            "CancelledError",
+            "Idempotency-Key",
+            "No new task framework by default",
+            "aio-pika",
+        ):
+            self.assertIn(phrase, body)
+
+    def test_routed_from_code_standards_and_python(self):
+        self.assertIn(
+            "python/references/workers.md", text(SKILLS / "code-standards/SKILL.md")
+        )
+        self.assertIn(
+            "references/workers.md", text(SKILLS / "code-standards/python/SKILL.md")
+        )
+
+    def test_api_design_teaches_idempotency_keys(self):
+        body = flat(API)
+        self.assertIn("Idempotency-Key", body)
+        self.assertRegex(body, r"(?i)webhook[^.]*event[_ ]id")
+
+
 if __name__ == "__main__":
     unittest.main()

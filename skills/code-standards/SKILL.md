@@ -48,7 +48,11 @@ from this directory before generating or reviewing any code.
    together. If the task is architectural — domain modeling, aggregates, ports/adapters, a
    Repository/Unit-of-Work, a composition root, or picking/rejecting a design pattern or DI
    approach in Python — additionally load `python/references/ddd-clean-architecture.md`
-   alongside whichever framework reference applies. A Python + Kafka/event-driven task, or a
+   alongside whichever framework reference applies. Any Python code that runs work outside a
+   request — a queue consumer, background job, scheduler, relay or long-running worker — also
+   loads `python/references/workers.md` (lifecycle, structured concurrency, idempotency, execution
+   model), plus the owner of its broker or store (`rabbitmq/`, `zeno-stack/zeno-redis-patterns`,
+   `zeno-stack/zeno-postgres-patterns`). A Python + Kafka/event-driven task, or a
    task integrating DDD/TDD/BDD into one workflow, additionally loads
    `python/references/ddd-tdd-bdd-workflow.md`.
 6. Any TypeScript/JavaScript task always loads `typescript-code-standards/SKILL.md` first
