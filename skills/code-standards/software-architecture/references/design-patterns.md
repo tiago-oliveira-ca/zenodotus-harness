@@ -464,9 +464,11 @@ if eligible_for_discount.is_satisfied_by(customer):
 
 ### Outbox Pattern
 Ensures **reliable event publishing** by writing events to the same database transaction as the state change.
+Delivery is **at-least-once**: a relay publishes each row and marks it only after the broker confirms,
+so consumers deduplicate on the event id.
 
-> For the RabbitMQ-specific relay/shovel variant of this pattern, see
-> `code-standards/rabbitmq/SKILL.md` §10 (Architectural Patterns).
+> The outbox schema and the relay (claim in a short transaction → publish with confirms → mark) are
+> owned by `code-standards/rabbitmq/SKILL.md` §10; follow it rather than inventing columns here.
 
 ```python
 class OrderRepository:
@@ -477,10 +479,12 @@ class OrderRepository:
         # Save events to outbox in the same transaction
         for event in order.pull_uncommitted_events():
             self._session.add(OutboxRecord(
+                id=uuid4(),                                   # becomes the message_id consumers dedup on
+                aggregate_id=str(order.id),
                 event_type=type(event).__name__,
-                payload=json.dumps(event, cls=DomainEventEncoder),
-                created_at=datetime.utcnow(),
-                published=False,
+                payload=event_to_dict(event),                 # a dict for a jsonb column, not a JSON string
+                status="PENDING",
+                created_at=datetime.now(UTC),
             ))
         # Transaction commits atomically — order + events together
 ```

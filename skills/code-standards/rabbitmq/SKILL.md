@@ -39,9 +39,9 @@ Consistent, descriptive names make broker topology understandable without inspec
 |---|---|---|
 | Exchanges | `snake_case`, dot-separated domain | `orders.events`, `payments.commands` |
 | Queues | `snake_case`, `<service>.<action>` | `inventory.reserve`, `email.notifications` |
-| Dead Letter Exchange | `<exchange>.dlx` | `orders.events.dlx` |
+| Dead Letter Exchange | `<queue>.dlx` (one per work queue) | `inventory.reserve.dlx` |
 | Dead Letter Queue | `<queue>.dlq` | `inventory.reserve.dlq` |
-| Retry Queue | `<queue>.retry.<delay>` | `inventory.reserve.retry.30s` |
+| Retry Queue | `<queue>.retry` (one delay tier) or `<queue>.retry.<delay>` (one per tier) | `inventory.reserve.retry`, `inventory.reserve.retry.30s` |
 | Routing Keys | `<domain>.<entity>.<event>` (dot-notation) | `orders.order.created`, `payments.payment.failed` |
 | Virtual Hosts | `/<env>/<app>` or `/<team>` | `/production/orders`, `/staging/payments` |
 | Consumers | `<service>-<queue>-consumer` | `inventory-reserve-consumer` |
@@ -140,7 +140,7 @@ bind_exchange(
 | Type | Use When | Notes |
 |---|---|---|
 | **Quorum Queue** | Any production workload requiring durability | Modern default; Raft-based replication, data-safe |
-| **Classic Queue** | Legacy compatibility only | Being phased out; prefer quorum unless constraints exist |
+| **Classic Queue** | Transient, exclusive or single-node queues | Non-replicated since 4.0 (mirroring removed); durable classic queues remain supported, non-durable non-exclusive ones are deprecated in 4.3 |
 | **Stream Queue** | High-throughput, replay, multi-consumer fan-out at scale | Append-only log; consumers can re-read from any offset |
 
 ```
@@ -151,13 +151,15 @@ declare_queue(
     arguments={
         x-queue-type: quorum,
         x-dead-letter-exchange: "inventory.reserve.dlx",
-        x-message-ttl: 86_400_000,     # 24h message TTL in ms
-        x-max-length: 100_000,          # cap queue size
+        x-dead-letter-strategy: at-least-once,   # quorum default is at-most-once
+        x-overflow: reject-publish,              # required by at-least-once
+        x-max-length: 100_000,                   # the limit reject-publish acts on (publishers get nacks)
+        x-delivery-limit: 20,                    # explicit; also the RabbitMQ 4.x default
     }
 )
-# Note: x-max-length overflow behavior on QUORUM queues is version-specific
-# (drop-head support and defaults changed across RabbitMQ releases).
-# Verify the semantics for your broker version before relying on it.
+# Work queues get no x-message-ttl / x-max-length by default: with the quorum default
+# overflow `drop-head` they discard unprocessed work silently. Add a TTL only for data that
+# genuinely expires.
 
 # ✅ Correct: stream queue for replay / high-throughput fan-out
 declare_queue(
@@ -177,11 +179,11 @@ declare_queue(name="orders", durable=false)
 
 - **Always declare queues as `durable=true`** for any production workload.
 - **Always set `x-dead-letter-exchange`** on every workqueue — unprocessable messages must go somewhere inspectable.
-- **Set `x-message-ttl`** to prevent unbounded queue growth from stale messages.
-- **Set `x-max-length`** or `x-max-length-bytes` to cap queue size and protect broker memory.
+- **Dead-letter at least once:** every quorum queue that dead-letters sets `x-dead-letter-strategy: at-least-once` and `x-overflow: reject-publish`.
+- **Bound backlog without dropping work:** use `x-overflow: reject-publish` (publishers get nacks) with a length limit; set `x-message-ttl` only for data that genuinely expires — `drop-head` and TTL silently discard work.
 - **Keep queues short** — large queues cause RabbitMQ to page messages to disk, severely degrading throughput.
 - **Prefer many short queues over one giant queue** — parallelism is easier and failure impact is smaller.
-- **Enable Single Active Consumer** when strict per-queue message ordering is required:
+- **Enable Single Active Consumer** when per-queue ordering matters — ordering holds only on the happy path; requeue, delayed retry and redelivery reorder messages, so consumers that need order check a per-entity version:
 
 ```
 arguments={x-single-active-consumer: true}
@@ -196,23 +198,17 @@ arguments={x-single-active-consumer: true}
 ### Core Rules
 
 - **Reuse TCP connections** — opening a new connection per operation incurs a significant handshake cost.
-- **One channel per thread/coroutine** — channels are lightweight; multiplex work across one connection via channels.
-- **Use separate connections for publishers and consumers** — consumer back-pressure won't stall publishers.
-- **Never share a channel across threads** — channels are not thread-safe.
+- **Use separate connections for publishers and consumers** — publisher flow control (memory/disk alarms) then cannot stall consumer acks.
+- **Threading follows the client library.** Many clients (pika 1.x among them) confine a connection *and* its channels to one thread; cross-thread work goes through the library's thread-safe hand-off (pika: `add_callback_threadsafe`). Never share a channel across threads.
 
 ```
-# ✅ Correct: one connection, separate channels for pub and sub
-connection = open_connection(
-    host="rabbitmq",
-    credentials=(user="app_user", password=env("RABBITMQ_PASSWORD")),
-    heartbeat=60,
-    blocked_connection_timeout=300,
-    connection_attempts=3,
-    retry_delay=5,
-)
-
-pub_channel  = connection.open_channel()   # for publishing
-cons_channel = connection.open_channel()   # for consuming
+# ✅ Correct: separate connections for publishing and consuming
+params = (host="rabbitmq", credentials=(user="app_user", password=env("RABBITMQ_PASSWORD")),
+          heartbeat=60, blocked_connection_timeout=300)
+pub_connection  = open_connection(params)   # publisher thread only
+cons_connection = open_connection(params)   # consumer thread only
+pub_channel  = pub_connection.open_channel()
+cons_channel = cons_connection.open_channel()
 
 # ❌ Wrong: new connection per message publish
 function publish_event(event):
@@ -223,18 +219,24 @@ function publish_event(event):
 
 ### Connection Resilience
 
+Clients without automatic recovery (pika) need a consume loop that reconnects, redeclares topology
+and QoS, and resumes. Publishes in flight at a disconnect have an unknown outcome: republish them
+with the same `message_id` and let consumers deduplicate.
+
 ```
-# ✅ Correct: reconnection with exponential backoff
-function create_connection(max_retries=5):
+# ✅ Correct: consume loop that survives broker restarts and network loss
+function run_consumer(stop):
     delay = 1
-    for attempt in 1..max_retries:
+    while not stop:
         try:
-            return open_connection(host="rabbitmq", heartbeat=60)
-        catch ConnectionError:
-            if attempt == max_retries:
-                raise
-            sleep(delay)
-            delay = min(delay * 2, 30)    # cap at 30s
+            conn = open_connection(params); channel = conn.open_channel()
+            channel.enable_publisher_confirms()          # the DLQ publish (§7) must fail loudly
+            declare_topology(channel); channel.set_qos(prefetch_count=10)
+            consume(channel, queue="inventory.reserve", handler=on_message)   # until stop or error
+        catch (ConnectionError, ChannelError):            # channel errors too: consumer_timeout, nacks
+            sleep(delay + random()); delay = min(delay * 2, 30)
+        finally:
+            close(conn)                                   # unacked deliveries return to the queue
 ```
 
 ---
@@ -287,10 +289,11 @@ try:
         mandatory=true,   # broker returns unroutable messages instead of silently dropping
     )
 catch UnroutableError:
-    log.error("Message returned — no queue bound to routing key!")
-    # handle unroutable message (alert, store to outbox, etc.)
+    log.error("Message returned — no queue bound to routing key")
+    raise   # not delivered: keep it in the outbox or let the caller retry
 catch NackError:
-    log.error("Broker NACKed the message — retry or alert!")
+    log.error("Broker NACKed the message")
+    raise   # not delivered: republish later with the same message_id
 ```
 
 ### Message Size
@@ -318,13 +321,17 @@ function on_message(message):
         process_event(event)              # idempotent business logic
         message.ack()
 
-    catch TransientError as exc:
-        log.warning("Transient failure, requeueing", error=exc)
-        message.nack(requeue=true)   # retry via requeue (only for genuinely transient errors)
-
     catch PermanentError as exc:
         log.error("Permanent failure, dead-lettering", error=exc)
-        message.nack(requeue=false)  # → DLX / DLQ for inspection
+        publish_to_dlq(message)      # explicit, confirmed (§7)
+        message.ack()
+
+    catch Exception as exc:          # transient and unknown errors
+        log.warning("Processing failed, delayed retry", error=exc)
+        message.nack(requeue=false)  # → retry queue (§7); a crash-loop is never the answer
+
+# requeue=true redelivers at once (a hot loop during an outage) and counts toward the quorum
+# delivery limit (20 by default on RabbitMQ 4.x); use it only to hand messages back on shutdown.
 
 consume(queue="inventory.reserve", handler=on_message, auto_ack=false)  # ❌ Never auto-ack=true in production
 
@@ -354,25 +361,31 @@ channel.set_qos(prefetch_count=10)   # consumer-level, recommended
 | Fast processing (in-memory transforms) | 100–500 |
 | Single consumer, high throughput | 500–1000 |
 
-**Never** set `prefetch_count=0` (unlimited) — all unacknowledged messages redelivered if consumer crashes.
+**Never** set `prefetch_count=0` (unlimited) — the consumer buffers the whole backlog in memory, and a crash redelivers all of it in one burst. (Unacked messages are redelivered on a crash at any prefetch value.)
+
+**Long work must not block the client's I/O loop:** stalled heartbeats or exceeding `consumer_timeout` (30 minutes by default) close the channel and redeliver the message, so it runs twice. Do long work off the I/O thread and acknowledge through the client's thread-safe hand-off (pika: §6 of `frameworks/python-pika.md`).
 
 ### Idempotency
 
 Every consumer **must** be idempotent — the same message may be delivered more than once (at-least-once delivery).
 
+The dedup record **must commit in the same database transaction** as the business change, guarded
+by a unique key; a separate store (Redis, cache) is not atomic with it — a failed commit after the
+dedup write turns the redelivery into a silent loss. Keep inbox rows longer than the longest DLQ
+replay window.
+
 ```
-# ✅ Correct: idempotent handler using message_id deduplication
+# ✅ Correct: inbox row and business change commit together; ack after commit
 function process_event(message):
     message_id = message.properties.message_id
-    if dedup_store.contains("processed_messages", message_id):
-        log.info("Duplicate message ignored", message_id=message_id)
-        message.ack()
-        return
-
+    if message_id is empty:
+        publish_to_dlq(message); message.ack(); return      # cannot be deduplicated
     with db.transaction():
-        apply_business_logic(json_parse(message.body))
-        dedup_store.add("processed_messages", message_id, ttl=86400)   # 24h TTL
-
+        first_time = db.execute(
+            "INSERT INTO inbox (message_id) VALUES (:id) ON CONFLICT (message_id) DO NOTHING RETURNING 1",
+            id=message_id)
+        if first_time:
+            apply_business_logic(json_parse(message.body))
     message.ack()
 ```
 
@@ -384,75 +397,73 @@ function process_event(message):
 
 ### Dead Letter Exchange Setup
 
-Every production queue must have a DLX configured from declaration time:
+A queue's `x-dead-letter-routing-key` replaces the message's routing key, so `nack(requeue=false)`
+always routes to that queue's `x-dead-letter-routing-key` — a consumer cannot pick "retry" for one
+failure and "dead" for another by nacking (rabbitmq.com/docs/dlx). The give-up path therefore
+publishes to the DLQ explicitly. Quorum dead-lettering is at-most-once unless the queue sets
+`x-dead-letter-strategy: at-least-once`.
 
 ```
-# ✅ Correct: DLX / DLQ topology declaration
+# ✅ Correct: main → (nack) → retry queue (TTL) → main … → explicit publish to the DLQ at the limit
 function declare_queue_with_dlx(queue_name, exchange_name, routing_key, retry_delay_ms=30_000):
     dlx_exchange = queue_name + ".dlx"
     dlq_name     = queue_name + ".dlq"
-    retry_queue  = queue_name + ".retry." + (retry_delay_ms / 1000) + "s"
+    retry_queue  = queue_name + ".retry"
+    at_least_once = {x-queue-type: quorum, x-dead-letter-strategy: at-least-once,
+                     x-overflow: reject-publish}
 
-    # 1. Dead Letter Exchange
     declare_exchange(name=dlx_exchange, type=direct, durable=true)
-
-    # 2. Dead Letter Queue (permanent failure / manual inspection)
     declare_queue(name=dlq_name, durable=true, arguments={x-queue-type: quorum})
-    bind_queue(queue=dlq_name, exchange=dlx_exchange, routing_key="dead")
+    bind_queue(queue=dlq_name, exchange=dlx_exchange, routing_key="dead")   # explicit publishes only
 
-    # 3. Retry queue with TTL → re-routes back to main exchange on expiry
-    declare_queue(name=retry_queue, durable=true, arguments={
-        x-queue-type: quorum,
+    declare_queue(name=retry_queue, durable=true, arguments=at_least_once + {
         x-message-ttl: retry_delay_ms,
-        x-dead-letter-exchange: exchange_name,   # re-inject to main exchange
+        x-dead-letter-exchange: exchange_name,        # back to the main exchange on expiry
         x-dead-letter-routing-key: routing_key,
     })
     bind_queue(queue=retry_queue, exchange=dlx_exchange, routing_key="retry")
 
-    # 4. Main queue with DLX pointing to retry exchange
-    declare_queue(name=queue_name, durable=true, arguments={
-        x-queue-type: quorum,
+    declare_queue(name=queue_name, durable=true, arguments=at_least_once + {
         x-dead-letter-exchange: dlx_exchange,
-        x-dead-letter-routing-key: "retry",      # first failure → retry queue
-        x-message-ttl: 86_400_000,
-        x-max-length: 100_000,
+        x-dead-letter-routing-key: "retry",           # every nack(requeue=false) goes here
+        x-delivery-limit: 20,
     })
 ```
 
-### Exponential Backoff Retry with x-death Header
+### Bounded Retries with the x-death Header
 
-The `x-death` header is populated by the broker itself (AMQP protocol-level behavior) every
-time a message is dead-lettered — it is an array of death records, each with a `count` field,
-and is available to a consumer in any client library via the message's headers.
+The broker adds one `x-death` entry per `{queue, reason}` pair, each with a `count`. One retry
+cycle adds two (`rejected` at the main queue, `expired` at the retry queue), so count only the main
+queue's rejections. A single retry queue gives a fixed delay; for real backoff declare one retry
+queue per delay tier and publish to the tier explicitly.
 
 ```
-# ✅ Correct: exponential backoff using x-death count header
-RETRY_DELAYS_MS = [5_000, 30_000, 120_000, 600_000]   # 5s, 30s, 2m, 10m
-MAX_RETRIES = length(RETRY_DELAYS_MS)
+# ✅ Correct: bounded retries, then an explicit, confirmed publish to the DLQ
+MAX_RETRIES = 4
 
 function on_message(message):
-    death_count = get_death_count(message.properties.headers)
-
+    attempts = rejections_from(message.properties.headers, queue="inventory.reserve")
+    if message.properties.headers.get("x-delivery-count", 0) >= 15:   # quorum redelivery counter
+        publish_to_dlq(message); message.ack(); return   # crash-looping message: never nacked
     try:
         process_message(json_parse(message.body))
         message.ack()
-
     catch Exception as exc:
-        if death_count >= MAX_RETRIES:
-            log.error("Max retries exceeded, dead-lettering", deaths=death_count)
-            message.nack(requeue=false)
-            # → goes to DLQ with routing_key="dead"
+        if attempts >= MAX_RETRIES:
+            log.error("Retries exhausted, dead-lettering", attempts=attempts)
+            publish(exchange="inventory.reserve.dlx", routing_key="dead", body=message.body,
+                    properties=message.properties, mandatory=true)   # confirms on: raises if not stored
+            # (publishing on the consumer's channel is a deliberate exception to "separate
+            #  connections": DLQ traffic is rare, and the ack must wait for the DLQ's confirm)
+            message.ack()
             return
+        message.nack(requeue=false)                                   # → retry queue
 
-        delay = RETRY_DELAYS_MS[death_count]
-        log.warning("Processing failed, retrying", attempt=death_count + 1, delay_ms=delay)
-        message.nack(requeue=false)
-        # → goes to retry queue (TTL = delay) → re-injected to main queue
-
-function get_death_count(headers):
-    if headers is empty or "x-death" not in headers:
-        return 0
-    return sum(record.count for record in headers["x-death"])
+function rejections_from(headers, queue):
+    for record in headers.get("x-death", []):
+        if record.queue == queue and record.reason == "rejected":
+            return record.count
+    return 0
 ```
 
 ### DLQ Monitoring & Reprocessing
@@ -518,37 +529,45 @@ Publisher → Topic Exchange (orders.events)
                └─ routing: orders.order.created → email.notifications queue → Email Service
 ```
 
-### Outbox Pattern (Guaranteed Delivery)
+### Outbox Pattern (at-least-once delivery)
 
-Prevent losing events when the database commits but the publish call fails.
-
-> For the database-agnostic version of this pattern (not RabbitMQ-specific), see
-> `code-standards/software-architecture/references/design-patterns.md`'s Outbox Pattern section.
+Prevent losing events when the database commits but the publish fails. The outbox makes the state
+change and the event atomic; the relay delivers each row **at least once**, so consumers deduplicate
+on `message_id` (§6). This file owns the outbox schema; `code-standards/software-architecture/references/design-patterns.md`
+points here.
 
 *(pika implementation: `frameworks/python-pika.md` §10)*
 
 ```
-# ✅ Correct: transactional outbox — write to DB and outbox atomically
+# ✅ Correct: state change and outbox row in one transaction
 with db.transaction():
     order = create_order(payload)
-    db.execute(
-        "INSERT INTO outbox (id, aggregate_type, event_type, payload, status) "
-        "VALUES (:id, :agg, :evt, :payload, :status)",
-        id=uuid4(), agg="Order", evt="OrderCreated",
-        payload=json(order), status="PENDING"
-    )
+    db.execute("INSERT INTO outbox (id, aggregate_id, event_type, payload) VALUES (:id, :agg, :evt, :p)",
+               id=uuid4(), agg=order.id, evt="OrderCreated", p=json(order))
+# outbox columns: id (PK, used as message_id), aggregate_id, event_type, payload, status
+# (PENDING | PUBLISHED | FAILED), claimed_by, claimed_at, attempts, last_error, created_at;
+# partial index on created_at WHERE status = 'PENDING'; batched retention of PUBLISHED rows.
 
-# Background relay process polls outbox and publishes:
-function relay_outbox():
-    rows = db.query("SELECT * FROM outbox WHERE status='PENDING' LIMIT 100 FOR UPDATE SKIP LOCKED")
+# ✅ Correct: relay — claim in a short transaction, publish with confirms, then mark
+channel.confirm_delivery()
+function relay_once(worker_id):
+    with db.transaction():          # claim and commit before any network I/O
+        rows = db.query("UPDATE outbox SET claimed_by = :me, claimed_at = now(), attempts = attempts + 1 "
+                        "WHERE id IN (SELECT id FROM outbox WHERE status = 'PENDING' "
+                        "  AND (claimed_at IS NULL OR claimed_at < now() - interval '5 minutes') "
+                        "  ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED) "
+                        "RETURNING id, event_type, payload", me=worker_id)
     for row in rows:
-        publish(
-            exchange="orders.events",
-            routing_key="orders." + lower(row.event_type),
-            body=row.payload,
-            properties={delivery_mode: persistent, message_id: row.id},
-        )
-        db.execute("UPDATE outbox SET status='PUBLISHED' WHERE id=:id", id=row.id)
+        try:
+            publish(exchange="orders.events", routing_key="orders." + lower(row.event_type),
+                    body=bytes(json(row.payload)), mandatory=true,
+                    properties={delivery_mode: persistent, message_id: row.id})   # returns after confirm
+        catch (NackError, UnroutableError) as exc:
+            db.execute("UPDATE outbox SET last_error = :e WHERE id = :id", e=exc, id=row.id)
+            continue                # stays PENDING; reclaimed after the stale window
+        with db.transaction():
+            db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me",
+                       id=row.id, me=worker_id)
 ```
 
 ### Saga Pattern (Distributed Transactions)
@@ -643,8 +662,11 @@ Declare all exchanges, queues, bindings, users, and vhosts in a versioned `defin
     "arguments": {
       "x-queue-type": "quorum",
       "x-dead-letter-exchange": "inventory.reserve.dlx",
-      "x-message-ttl": 86400000,
-      "x-max-length": 100000
+      "x-dead-letter-routing-key": "retry",
+      "x-dead-letter-strategy": "at-least-once",
+      "x-overflow": "reject-publish",
+      "x-max-length": 100000,
+      "x-delivery-limit": 20
     }
   }],
   "bindings": [{
@@ -669,12 +691,15 @@ Declare all exchanges, queues, bindings, users, and vhosts in a versioned `defin
 | Classic non-durable queue in production | Durable quorum queue (`x-queue-type: quorum`) |
 | Classic mirrored queues (`x-ha-policy`) | Quorum queues — mirrored queues are deprecated, removed in 4.x |
 | Queue declared without a dead-letter exchange | Set `x-dead-letter-exchange` on every workqueue |
-| Unbounded queue growth | Set `x-message-ttl` and `x-max-length` / `x-max-length-bytes` |
-| New connection per message publish | Reuse TCP connections; multiplex via channels |
-| Sharing a channel across threads | One channel per thread/coroutine — channels are not thread-safe |
+| Unbounded queue growth | Length limit with `x-overflow: reject-publish`; TTL only for data that expires (`drop-head`/TTL discard work silently) |
+| New connection per message publish | Reuse long-lived connections — one for publishing, one for consuming |
+| Sharing a connection or channel across threads | Follow the client's threading model (pika 1.x: one connection per thread; `add_callback_threadsafe` to hand off) |
 | Transient messages (delivery-mode 1) in a durable queue | Persistent delivery mode (2) on every production message |
 | Publishing without confirms | Enable publisher confirms and `mandatory=true` |
 | Auto-ack on consumers | Manual ack only after successful processing |
+| `nack(requeue=true)` as the retry mechanism | Delayed retry queue; explicit DLQ publish at the limit; `x-delivery-limit` backstop |
+| Dedup record in Redis beside a DB transaction | Inbox row with `ON CONFLICT (message_id) DO NOTHING` in the same transaction |
+| Outbox row marked published without a broker confirm | `confirm_delivery()`; mark after the publish returns |
 | `prefetch_count=0` (unlimited) | Set an explicit prefetch per consumer channel |
 | Default `guest` user or `.*` permissions in production | Delete `guest`; per-service users with least-privilege regexes |
 | Plaintext AMQP (5672) or hardcoded credentials in production | TLS-only (5671); credentials from environment / secrets manager |
@@ -688,10 +713,12 @@ Every PR or deployment touching RabbitMQ configuration must pass:
 - [ ] All exchanges and queues declared as `durable=true`.
 - [ ] All queues use `x-queue-type: quorum` (not classic mirrored).
 - [ ] Every queue has `x-dead-letter-exchange` configured.
-- [ ] All queues have `x-max-length` or `x-message-ttl` set.
+- [ ] Quorum queues that dead-letter set `x-dead-letter-strategy: at-least-once` and `x-overflow: reject-publish`; no TTL on work queues unless the data expires.
+- [ ] The give-up path publishes to the DLQ explicitly; attempts count only the main queue's `rejected` x-death entry.
 - [ ] Auto-ack disabled on all consumers; manual ack used.
 - [ ] `prefetch_count` set per consumer channel (not 0).
-- [ ] All consumers are idempotent (tested with duplicate delivery).
+- [ ] All consumers are idempotent via an inbox row in the business transaction (tested with duplicate delivery).
+- [ ] Consumers catch unknown exceptions (nack to retry) and reconnect after broker loss.
 - [ ] Publisher confirms enabled on all production publishers.
 - [ ] All messages use persistent delivery mode.
 - [ ] `guest` user deleted or restricted to localhost.

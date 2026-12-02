@@ -91,13 +91,13 @@ channel.queue_declare(
     arguments={
         'x-queue-type': 'quorum',
         'x-dead-letter-exchange': 'inventory.reserve.dlx',
-        'x-message-ttl': 86_400_000,   # 24h message TTL in ms
-        'x-max-length': 100_000,        # cap queue size
+        'x-dead-letter-strategy': 'at-least-once',
+        'x-overflow': 'reject-publish',   # with a length limit, publishers get nacks, not silent drops
+        'x-max-length': 100_000,          # the limit reject-publish acts on
     }
 )
-# Note: x-max-length overflow behavior on QUORUM queues is version-specific
-# (drop-head support and defaults changed across RabbitMQ releases).
-# Verify the semantics for your broker version before relying on it.
+# No x-message-ttl on work queues: TTL (and the quorum default overflow drop-head) discards
+# unprocessed work silently. Full retry/DLQ arguments: §7.
 
 # ✅ Correct: stream queue for replay / high-throughput fan-out
 channel.queue_declare(
@@ -123,21 +123,32 @@ arguments={'x-single-active-consumer': True}
 
 ## §4. Connections & Channels
 
+pika 1.x `BlockingConnection` / `SelectConnection` objects are **not thread-safe**: a connection
+and its channels are confined to the thread that created them. The only safe cross-thread call is
+`connection.add_callback_threadsafe(callback)` (pika FAQ). Publishers and consumers use **separate
+connections**, so publisher flow control (memory/disk alarms) cannot stall consumer acks
+(rabbitmq.com/docs/connections). Check your pinned pika version: newer pika docs describe a
+different, thread-safe `Connection` class.
+
 ```python
-# ✅ Correct: one connection, separate channels for pub and sub
+# ✅ Correct: separate connections for publishing and consuming, each owned by one thread
+import os
 import pika
 
-connection = pika.BlockingConnection(pika.ConnectionParameters(
-    host='rabbitmq',
-    credentials=pika.PlainCredentials('app_user', os.environ['RABBITMQ_PASSWORD']),
-    heartbeat=60,
-    blocked_connection_timeout=300,
-    connection_attempts=3,
-    retry_delay=5,
-))
+def params() -> pika.ConnectionParameters:
+    return pika.ConnectionParameters(
+        host='rabbitmq',
+        credentials=pika.PlainCredentials('app_user', os.environ['RABBITMQ_PASSWORD']),
+        heartbeat=60,
+        blocked_connection_timeout=300,
+    )
 
-pub_channel  = connection.channel()   # for publishing
-cons_channel = connection.channel()   # for consuming
+pub_conn  = pika.BlockingConnection(params())   # used only by the publishing thread
+cons_conn = pika.BlockingConnection(params())   # used only by the consuming thread
+pub_channel  = pub_conn.channel()
+cons_channel = cons_conn.channel()
+
+# ❌ Wrong: one connection shared by threads, "one channel per thread" — corrupts frames in pika 1.x
 
 # ❌ Wrong: new connection per message publish
 def publish_event(event):
@@ -148,24 +159,39 @@ def publish_event(event):
 
 ### Connection Resilience
 
+pika has no automatic recovery. The consumer runs in a loop that reconnects, redeclares its
+topology and QoS, and resumes; a publisher treats any publish in flight at disconnect as unknown
+and republishes it with the **same `message_id`** (consumers deduplicate).
+
 ```python
-# ✅ Correct: reconnection with exponential backoff
+# ✅ Correct: consume loop that survives broker restarts and network loss
+import random
 import time
 import pika
 
-def create_connection(max_retries=5):
+def run_consumer(stop: "threading.Event") -> None:
     delay = 1
-    for attempt in range(max_retries):
+    while not stop.is_set():
+        conn = None
         try:
-            return pika.BlockingConnection(pika.ConnectionParameters(
-                host='rabbitmq',
-                heartbeat=60,
-            ))
-        except pika.exceptions.AMQPConnectionError:
-            if attempt == max_retries - 1:
-                raise
-            time.sleep(delay)
-            delay = min(delay * 2, 30)    # cap at 30s
+            conn = pika.BlockingConnection(params())
+            channel = conn.channel()
+            channel.confirm_delivery()              # the DLQ publish in §7 raises instead of losing
+            declare_topology(channel)               # idempotent declarations
+            channel.basic_qos(prefetch_count=10)
+            channel.basic_consume(queue='inventory.reserve', on_message_callback=on_message)
+            delay = 1
+            while not stop.is_set():
+                conn.process_data_events(time_limit=1)   # returns so `stop` is checked
+            channel.stop_consuming()
+        except (pika.exceptions.AMQPConnectionError,   # incl. StreamLostError, ConnectionClosedByBroker
+                pika.exceptions.AMQPChannelError):     # incl. ChannelClosedByBroker (consumer_timeout),
+                                                       # NackError/UnroutableError from the DLQ publish
+            time.sleep(delay + random.random())     # backoff with jitter, capped
+            delay = min(delay * 2, 30)
+        finally:
+            if conn is not None and conn.is_open:
+                conn.close()                        # unacked deliveries return to the queue
 ```
 
 ---
@@ -214,10 +240,11 @@ try:
         mandatory=True,   # broker returns unroutable messages instead of silently dropping
     )
 except pika.exceptions.UnroutableError:
-    logger.error('Message returned — no queue bound to routing key!')
-    # handle unroutable message (alert, store to outbox, etc.)
+    logger.error('Message returned — no queue bound to routing key')
+    raise   # never swallow: the message was not delivered; the caller retries or keeps it in the outbox
 except pika.exceptions.NackError:
-    logger.error('Broker NACKed the message — retry or alert!')
+    logger.error('Broker NACKed the message')
+    raise   # not delivered; republish later with the same message_id
 ```
 
 ---
@@ -234,19 +261,19 @@ def on_message(channel, method, properties, body):
         process_event(event)                          # idempotent business logic
         channel.basic_ack(delivery_tag=method.delivery_tag)
 
-    except TransientError as exc:
-        logger.warning('Transient failure, requeueing', exc_info=exc)
-        channel.basic_nack(
-            delivery_tag=method.delivery_tag,
-            requeue=True,    # retry via requeue (only for genuinely transient errors)
-        )
-
     except PermanentError as exc:
         logger.error('Permanent failure, dead-lettering', exc_info=exc)
-        channel.basic_nack(
-            delivery_tag=method.delivery_tag,
-            requeue=False,   # → DLX / DLQ for inspection
-        )
+        publish_to_dlq(channel, properties, body)     # §7: explicit, confirmed
+        channel.basic_ack(delivery_tag=method.delivery_tag)
+
+    except Exception as exc:                          # transient AND unknown errors
+        logger.warning('Processing failed, scheduling a delayed retry', exc_info=exc)
+        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)  # → retry queue (§7)
+
+# Do not use requeue=True for retries: it redelivers at once (a hot loop during an outage) and, on
+# RabbitMQ 4.x quorum queues, counts toward the default delivery limit of 20. Use it only to hand a
+# message back on shutdown. An uncaught exception in a BlockingConnection callback ends the consume
+# loop, so the catch-all above is required.
 
 channel.basic_consume(
     queue='inventory.reserve',
@@ -265,97 +292,168 @@ channel.basic_consume(queue='inventory.reserve', on_message_callback=process, au
 channel.basic_qos(prefetch_count=10)   # consumer-level, recommended
 ```
 
-### Idempotency
+### Long-running work
+
+A `BlockingConnection` callback runs on the I/O thread. Work longer than the heartbeat window stops
+heartbeats, and work longer than `consumer_timeout` (30 minutes by default) makes the broker close
+the channel; either way the message is redelivered and processed again. Hand long work to a worker
+thread and acknowledge from it through `add_callback_threadsafe`:
 
 ```python
-# ✅ Correct: idempotent handler using message_id deduplication
+# ✅ Correct: long work off the I/O thread; ack scheduled back onto it
+import functools
+import threading
+
+def on_message(channel, method, properties, body):
+    def work():
+        try:
+            handle(properties, body)
+            done = functools.partial(channel.basic_ack, delivery_tag=method.delivery_tag)
+        except Exception:
+            # same bounded-retry / give-up decision as §7, run back on the I/O thread
+            done = functools.partial(on_failure, channel, method, properties, body)
+        try:
+            channel.connection.add_callback_threadsafe(done)   # the only safe cross-thread call
+        except pika.exceptions.ConnectionWrongStateError:
+            pass   # connection closed meanwhile: the broker redelivers; the inbox dedups (§6)
+    threading.Thread(target=work, daemon=True).start()
+```
+
+### Idempotency
+
+Record the `message_id` in an **inbox table in the same database transaction** as the business
+change, guarded by its primary key. A Redis set beside a DB transaction is not atomic with it: if
+the commit fails after the set write, the redelivery is skipped and the message is lost.
+
+```sql
+CREATE TABLE inbox (
+    message_id  text PRIMARY KEY,
+    received_at timestamptz NOT NULL DEFAULT now()
+);  -- retention job: delete rows older than the longest DLQ replay window
+```
+
+```python
+# ✅ Correct: dedup and business change commit together; ack only after commit
 def process_event(channel, method, properties, body):
     message_id = properties.message_id
-    if redis_client.sismember('processed_messages', message_id):
-        logger.info('Duplicate message ignored', message_id=message_id)
+    if not message_id:
+        publish_to_dlq(channel, properties, body)    # cannot be deduplicated
         channel.basic_ack(delivery_tag=method.delivery_tag)
         return
-
     with db.transaction():
-        apply_business_logic(json.loads(body))
-        redis_client.sadd('processed_messages', message_id)
-        redis_client.expire('processed_messages', 86400)   # 24h TTL
-
-    channel.basic_ack(delivery_tag=method.delivery_tag)
+        first_time = db.execute(
+            'INSERT INTO inbox (message_id) VALUES (:id) '
+            'ON CONFLICT (message_id) DO NOTHING RETURNING 1', id=message_id,
+        ).first()
+        if first_time:
+            apply_business_logic(json.loads(body))
+    channel.basic_ack(delivery_tag=method.delivery_tag)   # duplicate or done: either way ack
 ```
 
 ---
 
 ## §7. Dead Letter Exchanges & Retry Pattern
 
-### Dead Letter Exchange Setup
+Two RabbitMQ facts shape this topology (rabbitmq.com/docs/dlx, /docs/quorum-queues):
+- A queue's `x-dead-letter-routing-key` replaces the message's routing key, so
+  `basic_nack(requeue=False)` always routes to that queue's `x-dead-letter-routing-key`. A consumer cannot choose
+  "retry" for one failure and "dead" for another by nacking; the give-up path must publish to the
+  DLQ explicitly.
+- Quorum-queue dead-lettering is **at-most-once by default**. Set
+  `x-dead-letter-strategy: at-least-once` (which requires `x-overflow: reject-publish`) on every
+  queue that dead-letters, or a retry hop can drop the message.
+
+### Topology
 
 ```python
-# ✅ Correct: DLX / DLQ topology declaration
+# ✅ Correct: main → (nack) → retry queue (TTL) → main ... → explicit publish to DLQ at the limit
+AT_LEAST_ONCE = {
+    'x-queue-type': 'quorum',
+    'x-dead-letter-strategy': 'at-least-once',
+    'x-overflow': 'reject-publish',        # publishers get a nack instead of silent drop-head
+}
+
 def declare_queue_with_dlx(channel, queue_name, exchange_name, routing_key, retry_delay_ms=30_000):
     dlx_exchange = f'{queue_name}.dlx'
     dlq_name     = f'{queue_name}.dlq'
-    retry_queue  = f'{queue_name}.retry.{retry_delay_ms // 1000}s'
+    retry_queue  = f'{queue_name}.retry'
 
-    # 1. Dead Letter Exchange
     channel.exchange_declare(exchange=dlx_exchange, exchange_type='direct', durable=True)
 
-    # 2. Dead Letter Queue (permanent failure / manual inspection)
-    channel.queue_declare(queue=dlq_name, durable=True,
-                          arguments={'x-queue-type': 'quorum'})
+    # Dead Letter Queue — reached only by an explicit, confirmed publish (see give-up below)
+    channel.queue_declare(queue=dlq_name, durable=True, arguments={'x-queue-type': 'quorum'})
     channel.queue_bind(queue=dlq_name, exchange=dlx_exchange, routing_key='dead')
 
-    # 3. Retry queue with TTL → re-routes back to main exchange on expiry
+    # Retry queue: holds a failed message for retry_delay_ms, then dead-letters it back to main
     channel.queue_declare(queue=retry_queue, durable=True, arguments={
-        'x-queue-type': 'quorum',
+        **AT_LEAST_ONCE,
         'x-message-ttl': retry_delay_ms,
-        'x-dead-letter-exchange': exchange_name,   # re-inject to main exchange
+        'x-dead-letter-exchange': exchange_name,
         'x-dead-letter-routing-key': routing_key,
     })
     channel.queue_bind(queue=retry_queue, exchange=dlx_exchange, routing_key='retry')
 
-    # 4. Main queue with DLX pointing to retry exchange
+    # Main queue: every nack(requeue=False) goes to the retry queue (the key is fixed per queue)
     channel.queue_declare(queue=queue_name, durable=True, arguments={
-        'x-queue-type': 'quorum',
+        **AT_LEAST_ONCE,
         'x-dead-letter-exchange': dlx_exchange,
-        'x-dead-letter-routing-key': 'retry',      # first failure → retry queue
-        'x-message-ttl': 86_400_000,
-        'x-max-length': 100_000,
+        'x-dead-letter-routing-key': 'retry',
+        'x-delivery-limit': 20,   # backstop; 20 is also the RabbitMQ 4.x default
+        'x-max-length': 100_000,  # the limit reject-publish acts on
     })
 ```
 
-### Exponential Backoff Retry with x-death Header
+No `x-message-ttl` or `x-max-length` on work queues by default: with the quorum default
+`drop-head` they discard unprocessed work silently. Add a TTL only for data that genuinely
+expires; bound backlog with `x-overflow: reject-publish` so publishers see the pressure.
+
+### Bounded retries and the give-up path
 
 ```python
-# ✅ Correct: exponential backoff using x-death count header
-import json
-
-RETRY_DELAYS_MS = [5_000, 30_000, 120_000, 600_000]   # 5s, 30s, 2m, 10m
-MAX_RETRIES = len(RETRY_DELAYS_MS)
+# ✅ Correct: fixed-delay retries, counted once per cycle, then an explicit publish to the DLQ
+MAIN_QUEUE = 'inventory.reserve'   # the queue this consumer reads
+MAX_RETRIES = 4   # one TTL tier (30s). For true backoff declare one retry queue per delay tier
+                  # (`.retry.5s`, `.retry.30s`, …) and publish to the tier, then ack.
 
 def on_message(channel, method, properties, body):
-    death_count = get_death_count(properties.headers)
-
+    attempts = rejections_from_main(properties.headers, MAIN_QUEUE)
+    redeliveries = (properties.headers or {}).get('x-delivery-count', 0)   # set by quorum queues
+    if redeliveries >= 15:
+        # A message that crashes the consumer is never nacked; give up before x-delivery-limit,
+        # whose dead-lettering cycle (no rejection) RabbitMQ may drop as a loop.
+        publish_to_dlq(channel, properties, body)
+        channel.basic_ack(delivery_tag=method.delivery_tag)
+        return
     try:
         process_message(json.loads(body))
         channel.basic_ack(delivery_tag=method.delivery_tag)
+    except Exception:
+        logger.warning('Processing failed', attempts=attempts, exc_info=True)
+        on_failure(channel, method, properties, body)
 
-    except Exception as exc:
-        if death_count >= MAX_RETRIES:
-            logger.error('Max retries exceeded, dead-lettering', deaths=death_count)
-            channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
-            # → goes to DLQ with routing_key='dead'
-            return
+def on_failure(channel, method, properties, body):
+    # One place decides retry vs give-up; §6's long-work example schedules it on the I/O thread.
+    if rejections_from_main(properties.headers, MAIN_QUEUE) >= MAX_RETRIES:
+        publish_to_dlq(channel, properties, body)
+        channel.basic_ack(delivery_tag=method.delivery_tag)
+    else:
+        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)   # → retry queue
 
-        delay = RETRY_DELAYS_MS[death_count]
-        logger.warning('Processing failed, retrying', attempt=death_count + 1, delay_ms=delay)
-        channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
-        # → goes to retry queue (TTL = delay) → re-injected to main queue
+def publish_to_dlq(channel, properties, body):
+    # The consuming channel is in confirm mode (run_consumer calls channel.confirm_delivery()), so
+    # this raises NackError/UnroutableError instead of losing the message; the ack then never runs.
+    # Publishing on the consumer's channel is a deliberate exception to "separate connections":
+    # DLQ traffic is rare, and the message must not be acked unless the DLQ stored it.
+    channel.basic_publish(exchange=f'{MAIN_QUEUE}.dlx', routing_key='dead', body=body,
+                          properties=properties, mandatory=True)
 
-def get_death_count(headers: dict | None) -> int:
-    if not headers or 'x-death' not in headers:
-        return 0
-    return sum(d.get('count', 1) for d in headers['x-death'])
+def rejections_from_main(headers: dict | None, main_queue: str) -> int:
+    # x-death keeps one entry per {queue, reason}; each cycle adds `rejected` (main) and
+    # `expired` (retry). Count only the main queue's rejections.
+    for death in (headers or {}).get('x-death', []):
+        if death.get('queue') == main_queue and death.get('reason') == 'rejected':
+            return int(death.get('count', 1))
+    return 0
 ```
 
 ---
@@ -395,34 +493,73 @@ arguments={'x-ha-policy': 'all'}
 
 ---
 
-## §10. Architectural Patterns — Outbox Pattern Relay
+## §10. Architectural Patterns — Outbox Pattern Relay (at-least-once)
+
+The outbox makes the state change and the event atomic; the relay then delivers each row
+**at least once**. A row is marked published only after the broker confirms it, and network I/O
+never runs while the claiming transaction holds row locks. Consumers deduplicate on `message_id`
+(§6), which the relay sets to the outbox row id.
+
+```sql
+CREATE TABLE outbox (
+    id            uuid PRIMARY KEY,
+    aggregate_id  text NOT NULL,
+    event_type    text NOT NULL,
+    payload       jsonb NOT NULL,
+    status        text NOT NULL DEFAULT 'PENDING',   -- PENDING | PUBLISHED | FAILED
+    claimed_by    text,
+    claimed_at    timestamptz,
+    attempts      int  NOT NULL DEFAULT 0,
+    last_error    text,
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX outbox_pending ON outbox (created_at) WHERE status = 'PENDING';
+-- retention: delete PUBLISHED rows older than N days, in batches
+```
 
 ```python
-# ✅ Correct: transactional outbox — write to DB and outbox atomically
+# ✅ Correct: write the state change and the outbox row in one transaction
 with db.transaction():
     order = create_order(payload)
     db.execute(
-        'INSERT INTO outbox (id, aggregate_type, event_type, payload, status) '
-        'VALUES (:id, :agg, :evt, :payload, :status)',
-        id=uuid4(), agg='Order', evt='OrderCreated',
-        payload=json.dumps(order.to_dict()), status='PENDING'
+        'INSERT INTO outbox (id, aggregate_id, event_type, payload) VALUES (:id, :agg, :evt, :p)',
+        id=uuid4(), agg=str(order.id), evt='OrderCreated', p=json.dumps(order.to_dict()),
     )
 
-# Background relay process polls outbox and publishes:
-def relay_outbox():
-    rows = db.query("SELECT * FROM outbox WHERE status='PENDING' LIMIT 100 FOR UPDATE SKIP LOCKED")
-    for row in rows:
-        channel.basic_publish(
-            exchange='orders.events',
-            routing_key=f'orders.{row.event_type.lower()}',
-            body=row.payload,
-            properties=pika.BasicProperties(
-                delivery_mode=2,
-                message_id=str(row.id),
-            ),
-        )
-        db.execute("UPDATE outbox SET status='PUBLISHED' WHERE id=:id", id=row.id)
+# ✅ Correct: relay — claim (short txn) → publish with confirms → mark (short txn)
+channel.confirm_delivery()   # once, at channel setup
+MAX_ATTEMPTS = 10           # then status FAILED + alert
+
+def relay_once(worker_id: str, stale_after: str = '5 minutes') -> None:
+    with db.transaction():   # 1. claim; commits before any network I/O
+        rows = db.query(
+            "UPDATE outbox SET claimed_by = :me, claimed_at = now(), attempts = attempts + 1 "
+            "WHERE id IN (SELECT id FROM outbox "
+            "  WHERE status = 'PENDING' AND (claimed_at IS NULL OR claimed_at < now() - CAST(:stale AS interval)) "
+            "  ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED) "
+            "RETURNING id, event_type, payload",
+            me=worker_id, stale=stale_after)
+    for row in rows:         # 2. publish; each call returns only after the broker's confirm
+        try:
+            channel.basic_publish(
+                exchange='orders.events', routing_key=f'orders.{row.event_type.lower()}',
+                body=json.dumps(row.payload).encode(), mandatory=True,   # jsonb arrives as a dict
+                properties=pika.BasicProperties(delivery_mode=2, message_id=str(row.id)),
+            )
+        except (pika.exceptions.NackError, pika.exceptions.UnroutableError) as exc:
+            with db.transaction():   # give up after MAX_ATTEMPTS; FAILED rows are alerted on
+                db.execute("UPDATE outbox SET last_error = :e, "
+                           "status = CASE WHEN attempts >= :max THEN 'FAILED' ELSE status END "
+                           "WHERE id = :id", e=str(exc), max=MAX_ATTEMPTS, id=row.id)
+            continue         # still PENDING below the limit; reclaimed after `stale_after`
+        with db.transaction():   # 3. mark only this worker's confirmed row
+            db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me",
+                       id=row.id, me=worker_id)
 ```
+
+A crash between steps 2 and 3 republishes the row after `stale_after`; consumers drop the
+duplicate by `message_id`. Ordering is best effort per relay; consumers that need order check the
+aggregate version. `FAILED` rows (after `MAX_ATTEMPTS`) need an alert and a human.
 
 ---
 
