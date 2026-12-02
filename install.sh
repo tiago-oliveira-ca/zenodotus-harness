@@ -91,6 +91,7 @@ SETTINGS="$DEST/settings.json"
   "Stop" "$SRC/evidence-hook.fragment.json" "zeno-evidence-stop.sh" \
   "PostToolUse" "$SRC/failure-hook.fragment.json" "zeno-failure-tracker.sh" \
   "PostToolUseFailure" "$SRC/failure-hook.fragment.json" "zeno-failure-tracker.sh" \
+  "PreCompact" "$SRC/precompact-hook.fragment.json" "zeno-precompact.sh" \
 <<'PY'
 import json, os, shlex, sys, shutil
 from pathlib import Path
@@ -162,7 +163,7 @@ for event, fragment_path, marker in specs:
         print(f"  ! {event} hook NOT registered — fragment unusable ({fragment_path}: {exc}); register by hand.")
         continue
     entries = hooks.setdefault(event, [])
-    if marker in {"zeno-enforce.sh", "zeno-evidence-stop.sh", "zeno-failure-tracker.sh"}:
+    if marker in {"zeno-enforce.sh", "zeno-evidence-stop.sh", "zeno-failure-tracker.sh", "zeno-precompact.sh"}:
         expected = frag[0]
         expected_hook = expected["hooks"][0]
         install_home = Path(settings_path).parent.resolve()

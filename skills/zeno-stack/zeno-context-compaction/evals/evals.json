@@ -35,7 +35,7 @@
       "expectations": [
         "Says it is not documented that a CLAUDE.md section steers the summarizer",
         "States that CLAUDE.md itself is re-injected after compaction",
-        "Recommends passing the rubric through /compact with instructions, or recording state in a .zeno card",
+        "Points to a PreCompact hook as the supported way to steer automatic compaction (Zenodotus installs zeno-precompact.sh), and/or passing the rubric through /compact with instructions or recording state in a .zeno card",
         "Does not claim the section will work"
       ]
     },

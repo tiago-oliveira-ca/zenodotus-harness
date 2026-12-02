@@ -30,6 +30,7 @@ test -x "$CLAUDE_HOME/hooks/zeno-enforce.sh" || fail "claude: enforce hook missi
 test -x "$CLAUDE_HOME/hooks/zeno-evidence-stop.sh" || fail "claude: evidence stop hook missing or not executable"
 test -x "$CLAUDE_HOME/hooks/zeno-failure-tracker.sh" || fail "claude: failure tracker missing or not executable"
 test -x "$CLAUDE_HOME/hooks/zeno-statusline.sh" || fail "claude: status line script missing or not executable"
+test -x "$CLAUDE_HOME/hooks/zeno-precompact.sh" || fail "claude: precompact hook missing or not executable"
 test ! -e "$CODEX_HOME" || fail "default target must not touch CODEX_HOME"
 
 # --- codex target ---
@@ -141,6 +142,8 @@ assert [e.get("matcher") for e in claude["PreToolUse"] for h in e["hooks"]
         if Path(shlex.split(h["command"])[-1]) == managed_path] == ["Read", "Bash"]
 assert count(claude["PreToolUse"], "my-zeno-enforce.sh") == 1
 assert count(claude["Stop"], "zeno-evidence-stop.sh") == 1, "claude Stop evidence not exactly once"
+assert count(claude["PreCompact"], "zeno-precompact.sh") == 1, "claude PreCompact rubric not exactly once"
+assert "PreCompact" not in codex, "the compaction rubric hook is Claude Code only"
 for event in ("PostToolUse", "PostToolUseFailure"):
     assert count(claude[event], "zeno-failure-tracker.sh") == 1, f"claude {event} failure tracker not exactly once"
     assert [e.get("matcher") for e in claude[event] if count([e], "zeno-failure-tracker.sh")] == ["Bash"], event
