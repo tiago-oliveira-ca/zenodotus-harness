@@ -12,6 +12,14 @@ so earlier history is not listed.
   Against a copy cut to that size, the zeno evals pass 29 of 31 expectations, and the one rule the
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
+### Fixed
+- The RabbitMQ standard and its pika examples no longer lose or loop messages: the give-up path
+  publishes to the DLQ explicitly (a nack always uses the queue's fixed dead-letter key), retries are
+  counted once per cycle, quorum dead-lettering is at-least-once with `reject-publish`, the outbox relay
+  claims in a short transaction and marks rows only after a publisher confirm, deduplication is an inbox
+  row in the business transaction (the Redis-set example is gone), consumers catch unknown errors and
+  reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
+
 ### Added
 - Claude Code: `zeno-precompact.sh` (PreCompact) makes every compaction — manual `/compact` and
   automatic — follow the `zeno-context-compaction` rubric (Task-State lines, exact values, approvals
