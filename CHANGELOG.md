@@ -13,6 +13,12 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- `zeno-enforce.sh` judges a heredoc by what receives it. Text for a plain `cat`, `tee`, `git commit`,
+  `git tag` or `gh pr|issue|release` text command is no longer denied for naming a credential file,
+  unless the same command could run the file it writes; `python` bodies are checked by their quoted
+  strings. Shells, other interpreters, pipes, `xargs` and unfamiliar syntax are still inspected as
+  commands. Limit: a file run only by a tool that does not name it (`npm test`) is not followed. Closes
+  gaps for interpreter heredocs that read a credential file and commands after a `#` comment line.
 - Worker examples: the Redis Streams startup drain advances its ID (one entry that kept failing made
   it loop forever), the pika `run_consumer` signature no longer refers to an undefined name, and the
   length-limit advice matches the examples.
