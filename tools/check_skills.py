@@ -89,7 +89,7 @@ def check(root):
         m = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
         problem = untrusted_input_problem(text[m.end() :] if m else text)
         if problem:
-            bad.append(f"{command.relative_to(root)}: {problem}")
+            bad.append(f"{command.relative_to(root).as_posix()}: {problem}")
     return bad
 
 
