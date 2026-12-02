@@ -28,6 +28,8 @@ test -f "$CLAUDE_HOME/hooks/zeno-session-start.sh" || fail "claude: session hook
 test -x "$CLAUDE_HOME/hooks/zeno-advisor-guard.sh" || fail "claude: advisor guard hook missing or not executable"
 test -x "$CLAUDE_HOME/hooks/zeno-enforce.sh" || fail "claude: enforce hook missing or not executable"
 test -x "$CLAUDE_HOME/hooks/zeno-evidence-stop.sh" || fail "claude: evidence stop hook missing or not executable"
+test -x "$CLAUDE_HOME/hooks/zeno-failure-tracker.sh" || fail "claude: failure tracker missing or not executable"
+test -x "$CLAUDE_HOME/hooks/zeno-statusline.sh" || fail "claude: status line script missing or not executable"
 test ! -e "$CODEX_HOME" || fail "default target must not touch CODEX_HOME"
 
 # --- codex target ---
@@ -139,6 +141,9 @@ assert [e.get("matcher") for e in claude["PreToolUse"] for h in e["hooks"]
         if Path(shlex.split(h["command"])[-1]) == managed_path] == ["Read", "Bash"]
 assert count(claude["PreToolUse"], "my-zeno-enforce.sh") == 1
 assert count(claude["Stop"], "zeno-evidence-stop.sh") == 1, "claude Stop evidence not exactly once"
+for event in ("PostToolUse", "PostToolUseFailure"):
+    assert count(claude[event], "zeno-failure-tracker.sh") == 1, f"claude {event} failure tracker not exactly once"
+    assert [e.get("matcher") for e in claude[event] if count([e], "zeno-failure-tracker.sh")] == ["Bash"], event
 def run_installed(event, script, payload):
     command = next(h["command"] for e in claude[event] for h in e["hooks"] if e.get("matcher") in (None, "Bash") and Path(shlex.split(h["command"])[-1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script)
     assert Path(shlex.split(command)[1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script, command
@@ -162,6 +167,7 @@ perms = json.load(open(sys.argv[1]))["permissions"]
 assert perms["allow"] == ["Bash(ls:*)"], perms
 settings = json.load(open(sys.argv[1]))
 assert settings.get("model") == "opus" and "advisorModel" not in settings, "installer must not set the model"
+assert "statusLine" not in settings, "status line is opt-in (ZENO_STATUSLINE=1)"
 assert "Bash(curl:*)" in perms["deny"], "user's deny rule lost"
 for rule in ("Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa)",
              "Read(~/.aws/credentials)", "Read(**/.npmrc)", "Read(**/.kube/config)",
@@ -177,6 +183,25 @@ leftovers = glob.glob(os.path.join(os.path.dirname(sys.argv[1]), ".zeno-tmp-*"))
 assert not leftovers, f"temp files left behind: {leftovers}"
 print("hooks registered exactly once")
 PY
+
+# --- ZENO_STATUSLINE=1 wires the status line once, and never replaces one the user set ---
+ZENO_STATUSLINE=1 bash "$REPO_ROOT/install.sh" >/dev/null
+ZENO_STATUSLINE=1 bash "$REPO_ROOT/install.sh" >/dev/null
+"$PYBIN" - "$CLAUDE_HOME/settings.json" <<'SL' || fail "claude: opt-in status line not wired"
+import json, sys
+line = json.load(open(sys.argv[1], encoding="utf-8"))["statusLine"]
+assert line["type"] == "command" and "zeno-statusline.sh" in line["command"], line
+SL
+"$PYBIN" - "$CLAUDE_HOME/settings.json" <<'MINE'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+data["statusLine"] = {"type": "command", "command": "~/my-line.sh"}
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+MINE
+ZENO_STATUSLINE=1 bash "$REPO_ROOT/install.sh" >/dev/null
+"$PYBIN" -c 'import json,sys; assert json.load(open(sys.argv[1]))["statusLine"]["command"] == "~/my-line.sh"' "$CLAUDE_HOME/settings.json" \
+  || fail "claude: install replaced the user's status line"
 
 # --- the installed SessionStart hook runs and emits valid JSON ---
 (cd "$TEST_ROOT" && bash "$CLAUDE_HOME/hooks/zeno-session-start.sh" </dev/null | "$PYBIN" -c 'import json,sys; json.load(sys.stdin)') \

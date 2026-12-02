@@ -7,6 +7,11 @@ so earlier history is not listed.
 ## 2026-12-02
 
 ### Added
+- Claude Code: `zeno-failure-tracker.sh` counts identical failing shell commands per session and, on
+  the third, tells the model to stop patching and run `zeno-debug` phase 1; every Bash call is logged to
+  `~/.claude/metrics/events.jsonl` without its arguments or output. `zeno-statusline.sh` is an opt-in
+  status line (model, cost, context %, failures), wired by `ZENO_STATUSLINE=1 ./install.sh` only when
+  none is set.
 - Two read-only Haiku agents, `zeno-repo-map` (layout, entry points, build/test commands, where a
   concern lives) and `zeno-call-sites` (every usage of a symbol, dynamic uses first), take cheap
   mapping off the main model. `/model-route` documents the Sonnet 5.5 + Opus 5.5 advisor pairing as a

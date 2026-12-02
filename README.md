@@ -45,7 +45,7 @@ alias does not count: the installers execute every candidate and skip stubs.
 
 - **`--target claude`** (default): copies `skills/`, `agents/`, `commands/` and the Claude-target `hooks/*.sh`
   into `~/.claude` (override with `CLAUDE_HOME`), installs `CLAUDE.md` (saving `CLAUDE.md.bak-<timestamp>`
-  first if it differs), and registers the SessionStart, Stop and PreToolUse hooks in
+  first if it differs), and registers the SessionStart, Stop, PreToolUse and PostToolUse hooks in
   `settings.json` through the hook fragments. It adds secret-file deny rules and preserves your
   existing hooks and permissions. Repeated installs are idempotent and report files left behind
   after a prune.
@@ -115,9 +115,15 @@ live in `skills/zeno/references/arbitration.md` and `evidence-contract.md`.
   Bash) checks command text for protected file paths, including common credential filenames and
   literal paths in inline scripts. It denies force pushes targeting `main` or `master` and force
   pushes with ambiguous destinations. Listed push, merge, release, publish, deploy and recursive
-  force-delete commands ask for confirmation. Claude Code's file permissions also cover `.env.*`,
-  including template names. `zeno-evidence-stop.sh` (Stop) blocks a stop attempt when a recently
+  force-delete commands ask for confirmation. Claude Code's file-permission deny rules cover the same
+  credential files by name (`.env`, `.env.local`, `.env.production`, …), so templates such as
+  `.env.example` stay readable. `zeno-evidence-stop.sh` (Stop) blocks a stop attempt when a recently
   changed Story, Feature or Task says testing or closed and its Proof lacks an evidence result.
+  `zeno-failure-tracker.sh` (PostToolUse/PostToolUseFailure on Bash) counts identical failures per
+  session and, on the third, tells the model to stop patching and run `zeno-debug`; it logs each Bash
+  call (program name, exit code — never arguments or output) to `~/.claude/metrics/events.jsonl`.
+  `zeno-statusline.sh` is an opt-in status line (model, cost, context %, failures): install with
+  `ZENO_STATUSLINE=1` to wire it when you have no status line.
 
 ## Using it
 

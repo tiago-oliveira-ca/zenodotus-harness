@@ -89,6 +89,8 @@ SETTINGS="$DEST/settings.json"
   "Stop" "$SRC/cost-hook.fragment.json" "zeno-cost-tracker.sh" \
   "PreToolUse" "$SRC/enforce-hook.fragment.json" "zeno-enforce.sh" \
   "Stop" "$SRC/evidence-hook.fragment.json" "zeno-evidence-stop.sh" \
+  "PostToolUse" "$SRC/failure-hook.fragment.json" "zeno-failure-tracker.sh" \
+  "PostToolUseFailure" "$SRC/failure-hook.fragment.json" "zeno-failure-tracker.sh" \
 <<'PY'
 import json, os, shlex, sys, shutil
 from pathlib import Path
@@ -160,7 +162,7 @@ for event, fragment_path, marker in specs:
         print(f"  ! {event} hook NOT registered — fragment unusable ({fragment_path}: {exc}); register by hand.")
         continue
     entries = hooks.setdefault(event, [])
-    if marker in {"zeno-enforce.sh", "zeno-evidence-stop.sh"}:
+    if marker in {"zeno-enforce.sh", "zeno-evidence-stop.sh", "zeno-failure-tracker.sh"}:
         expected = frag[0]
         expected_hook = expected["hooks"][0]
         install_home = Path(settings_path).parent.resolve()
@@ -223,6 +225,20 @@ elif added:
     deny.extend(added)
     changed = True
     print(f"  ✓ {len(added)} secret-file deny rule(s) added to permissions.deny")
+
+# Opt-in status line (model · cost · context · this session's failures). Never replaces one the
+# user already set.
+if os.environ.get("ZENO_STATUSLINE") == "1":
+    if "statusLine" in data:
+        print("  · statusLine already set — leaving it (zeno-statusline.sh is in hooks/ if you want it)")
+    else:
+        script = Path(settings_path).parent.resolve() / "hooks" / "zeno-statusline.sh"
+        command = ('bash "$HOME/.claude/hooks/zeno-statusline.sh"'
+                   if Path(settings_path).parent.resolve() == Path(default_home).resolve()
+                   else "bash " + shlex.quote(script.as_posix()))
+        data["statusLine"] = {"type": "command", "command": command}
+        changed = True
+        print("  ✓ statusLine set to zeno-statusline.sh (ZENO_STATUSLINE=1)")
 
 if changed:
     if os.path.exists(settings_path):
