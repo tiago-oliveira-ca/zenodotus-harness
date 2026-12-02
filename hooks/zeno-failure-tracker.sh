@@ -48,7 +48,7 @@ def exit_code(error):
 
 
 def metrics_dir(*parts):
-    return os.path.join(os.path.expanduser("~"), ".claude", "metrics", *parts)
+    return os.path.join((os.environ.get("HOME") or os.path.expanduser("~")), ".claude", "metrics", *parts)
 
 
 def main():

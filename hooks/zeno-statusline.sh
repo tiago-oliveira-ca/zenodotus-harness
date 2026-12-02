@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Zeno status line — opt-in Claude Code status line (FEAT-runtime-enforcement).
 #
-# Prints one line: model · session cost · context used · this session's Bash failures (from
+# Prints one line: model | session cost | context used | this session's Bash failures (from
 # zeno-failure-tracker.sh's state, ~/.claude/metrics/failures/<session>.json), e.g.
-#   Sonnet 5.5 · $1.23 · ctx 43% · fails 4 (max x3)
+#   Sonnet 5.5 | $1.23 | ctx 43% | fails 4 (max x3)
 # install.sh wires it only with ZENO_STATUSLINE=1 and when no statusLine is set. Never fails: on
 # missing fields or bad input it prints what it can.
 
@@ -44,14 +44,14 @@ if isinstance(used, (int, float)):
     parts.append(f"ctx {used:.0f}%")
 session = re.sub(r"[^A-Za-z0-9_-]", "_", str(get("session_id") or ""))[:80]
 if session:
-    path = os.path.join(os.path.expanduser("~"), ".claude", "metrics", "failures", session + ".json")
+    path = os.path.join((os.environ.get("HOME") or os.path.expanduser("~")), ".claude", "metrics", "failures", session + ".json")
     try:
         counts = [v for v in json.load(open(path, encoding="utf-8")).values() if isinstance(v, int)]
         if counts:
             parts.append(f"fails {sum(counts)} (max x{max(counts)})")
     except (OSError, ValueError, AttributeError):
         pass
-print(" · ".join(parts))
+print(" | ".join(parts))
 PY
 
 printf '%s' "$(cat 2>/dev/null)" | "$PY" -c "$SCRIPT" 2>/dev/null || echo "zeno"
