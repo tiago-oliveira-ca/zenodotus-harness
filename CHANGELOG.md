@@ -13,6 +13,12 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Queue examples recover crashed work: the Redis Streams consumer drains its own pending entries,
+  claims stale ones with `XAUTOCLAIM` and dead-letters poison entries by delivery count; the Postgres job
+  queue claims with a lease, reclaims expired leases, fences the finish and dead-letters after the
+  attempt limit (also for jobs that crash their worker); the migration backfill loop terminates and runs
+  outside a transaction block. Also: pooling caveat, two-int advisory lock, a real bloat query, NOTIFY
+  as a hint only, streams exempt from the every-key-TTL rule.
 - The RabbitMQ standard and its pika examples no longer lose or loop messages: the give-up path
   publishes to the DLQ explicitly (a nack always uses the queue's fixed dead-letter key), retries are
   counted once per cycle, quorum dead-lettering is at-least-once with `reject-publish`, the outbox relay

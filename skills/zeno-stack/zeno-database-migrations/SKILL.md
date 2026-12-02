@@ -86,7 +86,10 @@ UPDATE users SET display_name = username WHERE display_name IS NULL;
 ALTER TABLE users DROP COLUMN username;
 ```
 
-**Large data migrations** — batch instead of updating every row in one transaction:
+**Large data migrations** — batch instead of updating every row in one transaction. Run it
+outside a transaction block: `COMMIT` inside `DO` fails when the migration tool wraps the file in a
+transaction (Alembic: `with op.get_context().autocommit_block():`; Flyway/Prisma: a separate,
+non-transactional migration).
 
 ```sql
 DO $$
@@ -100,14 +103,15 @@ BEGIN
     WHERE id IN (
       SELECT id FROM users
       WHERE normalized_email IS NULL
+        AND email IS NOT NULL          -- LOWER(NULL) is NULL: without this the loop never ends
       LIMIT batch_size
-      FOR UPDATE SKIP LOCKED
-    );
+    );                                 -- no SKIP LOCKED: skipped rows would end the loop early
     GET DIAGNOSTICS rows_updated = ROW_COUNT;
     EXIT WHEN rows_updated = 0;
-    COMMIT;
+    COMMIT;                            -- releases locks between batches
   END LOOP;
 END $$;
+-- verify: SELECT count(*) FROM users WHERE normalized_email IS NULL AND email IS NOT NULL;  -- 0
 ```
 
 ## ORM tooling reference

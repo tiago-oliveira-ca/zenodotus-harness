@@ -88,13 +88,35 @@ DO UPDATE SET value = EXCLUDED.value;
 -- Cursor pagination — one index seek per page; OFFSET reads and discards every skipped row
 SELECT * FROM products WHERE id > $last_id ORDER BY id LIMIT 20;
 
--- Queue processing: claim one pending row, skip rows other workers already locked
-UPDATE jobs SET status = 'processing'
+-- Queue processing: claim with a lease, commit, then process (never hold the lock while working)
+-- jobs(id, status, run_at, locked_by, locked_until, attempts, last_error, payload)
+-- indexes: CREATE INDEX ON jobs (run_at) WHERE status = 'pending';
+--          CREATE INDEX ON jobs (locked_until) WHERE status = 'processing';
+UPDATE jobs
+SET status = 'processing', locked_by = $1, locked_until = now() + interval '5 minutes',
+    attempts = attempts + 1
 WHERE id = (
-  SELECT id FROM jobs WHERE status = 'pending'
-  ORDER BY created_at LIMIT 1
+  SELECT id FROM jobs
+  WHERE attempts < $max
+    AND ((status = 'pending' AND run_at <= now())
+      OR (status = 'processing' AND locked_until < now()))      -- reclaim a crashed worker's job
+  ORDER BY run_at LIMIT 1
   FOR UPDATE SKIP LOCKED
-) RETURNING *;
+) RETURNING id, attempts, payload;
+-- ... commit, do the work (outside any transaction), then finish — fenced, so a worker whose lease
+-- expired and was reclaimed cannot overwrite the new owner's result:
+UPDATE jobs SET status = 'done', locked_by = NULL
+WHERE id = $2 AND locked_by = $1 AND attempts = $3;              -- 0 rows → you lost the lease
+-- on failure: status = 'pending', run_at = now() + backoff, last_error = $4 (same fence);
+-- after N attempts: status = 'dead' and alert. Long jobs extend locked_until as a heartbeat.
+-- A job that kills its worker never reaches the failure path; a sweeper dead-letters it:
+UPDATE jobs SET status = 'dead', last_error = 'worker lost after max attempts'
+WHERE status = 'processing' AND locked_until < now() AND attempts >= $max;
+-- The fence stops a stale worker's status write, not effects it already made: the work's side
+-- effects must be idempotent themselves (code-standards/python/references/workers.md §4).
+-- LISTEN/NOTIFY can wake workers, but NOTIFY is only a hint: it is not durable storage, it is
+-- delivered only to sessions listening at that moment — the jobs table is the source of truth,
+-- so workers still poll.
 ```
 
 ## Finding problems
@@ -237,7 +259,7 @@ log_disconnections = 1
 
 | Mode | When to Use | Caveat |
 |---|---|---|
-| `transaction` | Most web apps with stateless requests | No session-level features (advisory locks, `SET LOCAL`, prepared statements) |
+| `transaction` | Most web apps with stateless requests | No session-level state: session advisory locks, `SET`/`RESET`, `LISTEN`; protocol-level prepared statements need `max_prepared_statements` > 0. Transaction-scoped `SET LOCAL` and `pg_advisory_xact_lock` are fine |
 | `session` | Long-lived connections, session state required | Less efficient; one server conn per client |
 | `statement` | Rarely needed; single-statement transactions only | Disallows multi-statement transactions |
 
