@@ -29,6 +29,10 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- Reinstalling now collapses duplicate registrations of the Zenodotus hooks (in Claude Code's
+  `settings.json` and Codex's `hooks.json`) to one, so a session no longer runs the same hook twice.
+  The file is backed up first; Codex may ask once to re-approve any of your own hooks listed after a
+  removed duplicate.
 - Codex now loads the current Zenodotus skills. `install-codex.sh` installs them into
   `~/.agents/skills` — Codex's documented global skills folder — instead of `~/.codex/skills`, and on
   upgrade removes the copies it put in the old location, so only one copy loads (Codex had been

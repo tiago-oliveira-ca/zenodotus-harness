@@ -37,7 +37,9 @@ cat > "$TEST_HOME/hooks.json" <<JSON
 {
   "hooks": {
     "SessionStart": [
-      {"hooks": [{"type": "command", "command": "bash \"$TEST_HOME/hooks/zeno-session-start.sh\""}]}
+      {"hooks": [{"type": "command", "command": "bash \"$TEST_HOME/hooks/zeno-session-start.sh\""}]},
+      {"hooks": [{"type": "command", "command": "bash '$TEST_HOME/hooks/zeno-session-start.sh'"}]},
+      {"hooks": [{"type": "command", "command": "bash \"$TEST_HOME/bin/my-zeno-session-start.sh\""}]}
     ],
     "Stop": [
       {"hooks": [{"type": "command", "command": "bash \"$TEST_HOME/hooks/zeno-cost-tracker.sh\""}]},
@@ -80,10 +82,11 @@ commands = [
     for entry in entries
     for hook in entry.get("hooks", [])
 ]
-assert sum("zeno-session-start.sh" in command for command in commands) == 1
+assert sum(command.endswith("/hooks/zeno-session-start.sh\"") or command.endswith("/hooks/zeno-session-start.sh'") for command in commands) == 1
 assert sum("zeno-cost-tracker.sh" in command for command in commands) == 1
 assert any("zeno-cost-tracker.sh" in h["command"] for e in data["hooks"]["Stop"] for h in e.get("hooks", []))
 assert sum("user-stop-hook.sh" in command for command in commands) == 1
+assert sum(command.endswith("/bin/my-zeno-session-start.sh\"") for command in commands) == 1
 PY
 
 # A custom CODEX_HOME without ZENO_AGENTS_SKILLS_DIR is refused before anything is written: a
