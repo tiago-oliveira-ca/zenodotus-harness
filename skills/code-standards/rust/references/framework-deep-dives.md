@@ -20,7 +20,7 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/users", post(create_user).get(list_users))
-        .route("/users/:id", get(get_user).put(update_user).delete(delete_user))
+        .route("/users/{id}", get(get_user).put(update_user).delete(delete_user))
 }
 
 async fn get_user(

@@ -14,6 +14,14 @@ description: >
 
 As an AI assistant, you must adhere strictly to the following Rust development best practices and coding standards when generating, reviewing, or refactoring Rust code. These standards are aligned with the official Rust Book, Rust API Guidelines, Rust 2024 Edition, and community-proven patterns.
 
+**Detect the project's edition, `rust-version` (MSRV) and toolchain before writing code** — read
+`Cargo.toml`'s `edition`/`rust-version` and any `rust-toolchain.toml` — and use only features that
+version supports. Examples below assume edition 2024 (Rust 1.85+); features newer than a project's
+MSRV (e.g. `#[expect]` needs 1.81, `LazyLock` 1.80, native `async fn` in traits 1.75) need a
+check first. New projects declare both: `rust-version` in `[workspace.package]` and a pinned
+`rust-toolchain.toml` (`channel = "1.xx"`, `components = ["rustfmt", "clippy"]`), so CI and every
+contributor lint with the same compiler.
+
 ## Domain-Driven Design and Architecture
 
 The sections below cover general production standards. For tactical DDD and Clean
@@ -107,7 +115,11 @@ workspace/
 ```toml
 [workspace]
 members = ["crates/*"]
-resolver = "2"
+resolver = "3"   # edition 2024's resolver (MSRV-aware); a virtual workspace must state it
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"   # the MSRV you test in CI
 
 [workspace.dependencies]
 # Pin to the current stable release of each crate; verify against crates.io before use.
@@ -180,8 +192,8 @@ Rust error handling is explicit and compile-time enforced. Never suppress errors
 
 ### Core Rules
 
-- **Never use `unwrap()` in production code.** It panics on `Err` or `None`. If you are certain a value is always present, use `expect()` with a reason; but prefer removing the `Option`/`Result` through proper design.
-- **Never use `unwrap()` in tests either** — use `assert!(result.is_ok())` or `?` propagation instead, so tests produce meaningful failure messages.
+- **No `unwrap()` in production code.** It panics on `Err` or `None`. Prefer removing the `Option`/`Result` through design (`let … else`, `?`, a validated newtype). For a genuine invariant — a literal regex, a value validated at construction — use `expect("why this cannot fail")`; the message is the justification. The lint config in §17 encodes exactly this: `unwrap_used` denied, `expect_used` allowed.
+- **Tests may `unwrap()`/`expect()`.** A panic in a test is a test failure with a location; returning `Result` from the test and using `?` is equally fine. Don't contort tests into `assert!(r.is_ok())`, which hides the error value.
 - **Use `?` for error propagation.** Avoid deeply nested `match` arms when `?` suffices.
 - **Differentiate recoverable and unrecoverable errors.** Use `Result<T, E>` for recoverable failures; `panic!` only for programming bugs (invariant violations that should never occur at runtime).
 - **Never panic in libraries.** Libraries must return `Result`; let callers decide how to handle failures.
@@ -249,7 +261,11 @@ Implement `From<T>` (or use `#[from]` in thiserror) to allow seamless `?` conver
 ```rust
 // ✅ Correct: ? converts sqlx::Error → UserError::Database via #[from]
 pub async fn find_user(&self, id: Uuid) -> Result<User, UserError> {
-    let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", id)
+    let user = sqlx::query_as!(
+        User,
+        "SELECT id, email, display_name, created_at FROM users WHERE id = $1", // explicit columns keep the compile-time check meaningful
+        id
+    )
         .fetch_optional(&self.pool)
         .await?  // sqlx::Error automatically converts to UserError::Database
         .ok_or(UserError::NotFound(id))?;
@@ -295,8 +311,13 @@ For the deeper static-vs-dynamic dispatch tradeoff behind the repository pattern
 including when `Arc<dyn Trait>` is actually the right call — see
 `references/domain-driven-design.md`.
 
+Native `async fn` in traits (Rust 1.75+) is enough for static dispatch (`impl UserRepository` /
+generics). A trait you store as `Arc<dyn UserRepository>` needs `#[async_trait]` (or `trait_variant` /
+`dynosaur`), because native async trait methods are not `dyn`-compatible — that is why the example
+below uses the macro. See `references/deep-dives.md` §3 before choosing.
+
 ```rust
-// ✅ Correct: trait repository abstraction for testability
+// ✅ Correct: trait repository abstraction for testability, used as Arc<dyn UserRepository>
 #[async_trait::async_trait]
 pub trait UserRepository: Send + Sync {
     async fn find_by_id(&self, id: UserId) -> Result<Option<User>, RepositoryError>;
@@ -386,6 +407,14 @@ middleware stack) lives in `references/framework-deep-dives.md` — load it befo
 or reviewing Axum code. Orientation: Axum (on Tokio + Tower) is the recommended web
 framework; handlers return `Result<_, AppError>` where `AppError: IntoResponse`; shared
 state is a `Clone` struct of `Arc`-wrapped services injected via `State`.
+
+**Axum 0.8 path syntax:** captures are `/{id}` (wildcards `/{*rest}`). The 0.7 form `/:id` panics
+when the router is built ("Path segments must not start with `:`") — observed on axum 0.8.9.
+
+```rust
+Router::new().route("/users/{id}", get(get_user)) // ✅ axum 0.8
+// Router::new().route("/users/:id", …)           // ❌ panics at startup on 0.8
+```
 
 ---
 
@@ -614,9 +643,9 @@ pub async fn get_user(&self, id: UserId) -> Result<User, UserError> { ... }
 ## 16. Unsafe Code Policy
 
 ```rust
-// ✅ Correct: unwrap() is justified, unsafe is documented
-// SAFETY: We know `slice` is non-empty because we checked `!slice.is_empty()` above.
-let first = slice.first().unwrap();
+// ✅ Correct: no unwrap needed — `let … else` states the invariant in safe code.
+// (`// SAFETY:` comments are for `unsafe` blocks only, not for panics.)
+let Some(first) = slice.first() else { return Err(Error::Empty) };
 
 // ✅ Correct: every unsafe block has a SAFETY comment
 unsafe {
@@ -640,7 +669,7 @@ unsafe {
 | Tool | Purpose | Command |
 |---|---|---|
 | `rustfmt` | Opinionated code formatting | `cargo fmt` |
-| `clippy` | Idiomatic linting (warnings → errors in CI) | `cargo clippy -- -D warnings` |
+| `clippy` | Idiomatic linting (warnings → errors in CI) | `cargo clippy --workspace --all-targets --locked -- -D warnings` |
 | `cargo audit` | Security vulnerability scanning | `cargo audit` |
 | `cargo miri` | UB detection in unsafe code | `cargo miri test` |
 | `cargo tarpaulin` | Code coverage reporting | `cargo tarpaulin --out Xml` |
@@ -658,20 +687,40 @@ imports_granularity = "Crate"
 group_imports = "StdExternalCrate"
 ```
 
-### `clippy.toml` / `#![deny]` in `lib.rs`
+### Lints in `Cargo.toml` (Rust 1.74+), not `#![deny]` in source
+
+Configure lints once for the workspace; each crate opts in with `[lints] workspace = true`. Keep
+`pedantic` at **warn** — new pedantic lints arrive with every toolchain, and a hard deny turns a
+toolchain bump into a broken build. CI's `-D warnings` against the pinned toolchain makes warnings fail
+there without making local upgrades brittle.
+
+```toml
+# Cargo.toml (workspace root)
+[workspace.lints.rust]
+unsafe_code = "forbid"          # crates that need FFI override this with "deny" + `#[allow]` per module
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"            # production code: no unwrap (tests may: see §3)
+panic = "warn"
+module_name_repetitions = "allow"
+
+# crates/*/Cargo.toml
+[lints]
+workspace = true
+```
+
+For a justified exception, prefer `#[expect(lint, reason = "…")]` (Rust 1.81+) over `#[allow]`:
+it documents why, and warns once the exception is no longer needed.
 
 ```rust
-// src/lib.rs — enforce at compile time
-#![deny(
-    clippy::all,
-    clippy::pedantic,
-    clippy::unwrap_used,       // ban unwrap in production code
-    clippy::expect_used,       // require justification for expect
-    clippy::panic,             // ban panic! in library code
-    missing_docs,              // require doc comments on public items
-)]
-#![allow(clippy::module_name_repetitions)] // acceptable in domain modules
+#[expect(clippy::cast_possible_truncation, reason = "sample count is bounded by the 48 kHz frame size")]
+let frames = samples.len() as u32;
 ```
+
+Tests may `unwrap()`: put `#![cfg_attr(test, allow(clippy::unwrap_used))]` in `lib.rs`, or set
+`allow-unwrap-in-tests = true` in `clippy.toml`.
 
 ### Minimal CI Pipeline (GitHub Actions example shape)
 
@@ -680,10 +729,11 @@ group_imports = "StdExternalCrate"
 jobs:
   check:
     steps:
-      - run: cargo fmt --check
-      - run: cargo clippy -- -D warnings
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked        # or: cargo nextest run --workspace --locked
+      - run: cargo deny check                        # advisories, licenses, bans, sources
       - run: cargo audit
-      - run: cargo nextest run
       - run: cargo tarpaulin --out Xml
 ```
 
@@ -703,7 +753,8 @@ Cross-cutting doc discipline (drift, when to update): see `documenting-code`.
 
 | Anti-pattern | Instead |
 |---|---|
-| `unwrap()` in production or test code | Propagate with `?`, handle explicitly, or use `expect()` with a reason |
+| `unwrap()` in production code | Propagate with `?`, restructure (`let … else`), or `expect("why")` for a true invariant (tests may unwrap) |
+| Axum 0.7 route syntax `/:id` on axum 0.8 | `/{id}` — the old form panics at startup |
 | Taking `String`/`Vec<T>` by value when the caller still needs it | Borrow — `&str`, `&[T]` |
 | Blocking inside `async fn` (`std::thread::sleep`, `std::fs::read`, CPU-heavy loops) | `tokio::time::sleep`, `tokio::fs`, `tokio::task::spawn_blocking` |
 | Holding `std::sync::Mutex` across an `await` point | `tokio::sync::Mutex`, or release the lock before awaiting |

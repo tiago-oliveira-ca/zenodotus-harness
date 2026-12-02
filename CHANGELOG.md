@@ -29,6 +29,12 @@ so earlier history is not listed.
   now installs and registers it.
 
 ### Fixed
+- The Rust standard's Axum example used the 0.7 route syntax `/:id`, which panics at startup on the
+  axum 0.8 it recommends; examples now use `/{id}`, and the skill says why. The panic policy is
+  consistent (no `unwrap` in production, `expect("why")` for invariants, tests may unwrap), lints move to
+  `[workspace.lints]` with `pedantic` at warn and `#[expect]` for exceptions, the skill asks for the
+  project's edition and `rust-version` first, CI lints all targets with `--locked`, and four new evals
+  cover panics, a lock held across `.await`, unsound `unsafe`, and Axum routes.
 - Reinstalling now collapses duplicate registrations of the Zenodotus hooks (in Claude Code's
   `settings.json` and Codex's `hooks.json`) to one, so a session no longer runs the same hook twice.
   The file is backed up first; Codex may ask once to re-approve any of your own hooks listed after a
