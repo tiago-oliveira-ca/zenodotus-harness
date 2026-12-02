@@ -278,5 +278,91 @@ class ShippedExampleFollowupTests(unittest.TestCase):
                 )
 
 
+FASTAPI = SKILLS / "code-standards/python/frameworks/fastapi.md"
+AIRFLOW = SKILLS / "code-standards/python/frameworks/airflow.md"
+IDIOMS = SKILLS / "code-standards/python/references/pythonic-idioms.md"
+OPERATIONS = SKILLS / "code-standards/rabbitmq/references/operations.md"
+
+
+class FastapiWorkerTests(unittest.TestCase):
+    def test_fan_out_is_bounded_and_sessions_are_not_shared(self):
+        body = flat(FASTAPI)
+        self.assertNotIn("Use `asyncio.gather()`", body)
+        self.assertNotIn("**`asyncio.gather()`:**", body)
+        self.assertRegex(body, r"TaskGroup[^#]{0,200}Semaphore")
+        self.assertRegex(body, r"(?i)one `AsyncSession` per concurrent task")
+        self.assertNotIn("Parallel async calls", body)
+        self.assertNotIn("or `run_in_executor`", body)
+
+    def test_durable_job_path(self):
+        body = flat(FASTAPI)
+        for needle in ("202 Accepted", "outbox", "references/workers.md"):
+            self.assertIn(needle, body)
+        self.assertRegex(body, r"(?i)pass ids")
+
+
+class AirflowTests(unittest.TestCase):
+    def test_timeouts_overlap_and_intervals(self):
+        body = flat(AIRFLOW)
+        self.assertIn('"execution_timeout": timedelta(', body)
+        self.assertRegex(body, r"max_active_runs=1")
+        self.assertRegex(body, r"use pools to cap")
+        self.assertRegex(body, r"(?i)asset-triggered[^#]{0,200}data_interval")
+
+    def test_start_dates_are_timezone_aware(self):
+        self.assertNotIn("start_date=datetime(", text(AIRFLOW))
+        self.assertIn('pendulum.datetime(2024, 1, 1, tz="UTC")', text(AIRFLOW))
+
+    def test_idempotent_write_example(self):
+        body = text(AIRFLOW)
+        self.assertRegex(
+            body,
+            r"\.run\(\s*\[\s*\"DELETE FROM[^\]]*INSERT INTO[^\]]*\],\s*parameters=interval,\s*autocommit=False",
+        )
+        self.assertRegex(
+            body, r"data_interval_start\"\) is None[^`]*AirflowFailException"
+        )
+
+    def test_every_pendulum_snippet_imports_it(self):
+        for fence in re.findall(r"```python\n(.*?)```", text(AIRFLOW), re.DOTALL):
+            for part in re.split(r"(?m)^# [✅❌]", fence):
+                if "pendulum." in part:
+                    self.assertIn("import pendulum", part)
+
+    def test_sensors_do_not_hold_slots(self):
+        self.assertRegex(
+            flat(AIRFLOW), r"sensors their own `timeout` with `mode=.reschedule.`"
+        )
+
+
+class LeftoverTests(unittest.TestCase):
+    def test_facade_charge_has_an_idempotency_key(self):
+        body = text(PATTERNS)
+        self.assertRegex(body, r"_payment\.charge\([^)]*idempotency_key=")
+        self.assertEqual(
+            len(re.findall(r"def charge\([^)]*idempotency_key: str", body)), 2
+        )
+        self.assertRegex(body, r"(?i)new token or amount needs a new")
+
+    def test_process_pool_example_has_a_main_guard(self):
+        self.assertRegex(
+            text(IDIOMS), r"ProcessPoolExecutor\(\)[^`]*if __name__ == \"__main__\":"
+        )
+
+    def test_worker_lag_signals(self):
+        body = flat(OPERATIONS)
+        for needle in (
+            "head_message_timestamp",
+            "XINFO GROUPS",
+            "XPENDING",
+            "locked_until",
+            "/metrics/detailed",
+        ):
+            self.assertIn(needle, body)
+        self.assertRegex(body, r"(?i)thresholds? (are|is) examples?")
+        self.assertRegex(body, r"head_message_timestamp > 0")
+        self.assertRegex(body, r"(?i)ready messages only")
+
+
 if __name__ == "__main__":
     unittest.main()

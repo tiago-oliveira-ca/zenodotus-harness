@@ -110,7 +110,7 @@ FastAPI is built on ASGI. Correct use of `async`/`await` is critical for perform
 - **`def` for blocking I/O you cannot make async:** A plain `def` endpoint runs in FastAPI's thread pool, which suits a synchronous driver or client. It does not help CPU-bound work: that still holds the GIL and ties up pool threads — send heavy computation to a process pool or a job queue.
 - **Never block the event loop:** Never call blocking code (e.g., `requests.get()`, `time.sleep()`, synchronous file I/O) inside an `async def`. Use `httpx.AsyncClient`, `asyncio.sleep()`, and `aiofiles` instead.
 - **Run blocking code off the event loop:** If you must call a blocking library from async code, use `await asyncio.to_thread(fn, ...)` or Starlette's `await run_in_threadpool(fn, ...)`.
-- **`asyncio.gather()`:** Use it to run multiple independent async operations concurrently.
+- **Concurrent calls:** use `asyncio.TaskGroup` with an `asyncio.Semaphore` limit and an `asyncio.timeout` per external call, not a bare `gather` (`references/workers.md` §3). Open one `AsyncSession` per concurrent task; the request's session is not safe to share between tasks.
 
 ```python
 # ✅ Correct: Fully async endpoint
@@ -362,9 +362,10 @@ app.add_exception_handler(HeroNotFoundException, hero_not_found_handler)
 
 #### Async & Concurrency
 
-- Ensure all I/O is non-blocking (see Section 4).
-- Use `asyncio.gather()` to run independent async tasks concurrently.
+- Ensure all I/O is non-blocking (see Section 3).
+- Run independent async calls concurrently with a bounded, time-boxed `TaskGroup` (Section 3).
 - Use `BackgroundTasks` only for best-effort work after the response (e.g., a cache warm-up). It runs in the same process and is lost on a crash or restart; when delivery matters (e-mail, payments, webhooks), enqueue a durable job instead.
+- Durable jobs: write the job or outbox row in the request's transaction, never enqueue to a broker before it commits, and return `202 Accepted` with a status resource. Pass IDs, not the request's session or ORM objects (`references/workers.md` §6).
 
 #### Database
 
@@ -385,7 +386,7 @@ app.add_exception_handler(HeroNotFoundException, hero_not_found_handler)
 - **Streaming Responses:** Use `StreamingResponse` for large file downloads or server-sent events.
 
 ```python
-# ✅ Correct: Parallel async calls + eager loading
+# ✅ Correct: eager loading
 async def get_hero_with_team(hero_id: uuid.UUID, db: AsyncSession) -> Hero:
     result = await db.execute(
         select(Hero).where(Hero.id == hero_id).options(selectinload(Hero.team))
@@ -662,7 +663,7 @@ business logic in the handler body.
 | Several services each calling `commit()` in one request | One transaction owner: the top-level service method commits once |
 | One Pydantic schema reused for Create/Read/Update | Distinct schemas per operation (`HeroCreate`, `HeroRead`, `HeroUpdate`) |
 | Returning raw SQLAlchemy models from endpoints | Return a Pydantic `Read` schema (`from_attributes=True`) |
-| Blocking calls (`requests.get()`, `time.sleep()`, sync file I/O) inside `async def` | `httpx.AsyncClient`, `asyncio.sleep()`, `aiofiles`, or `run_in_executor` |
+| Blocking calls (`requests.get()`, `time.sleep()`, sync file I/O) inside `async def` | `httpx.AsyncClient`, `asyncio.sleep()`, `aiofiles`, or `asyncio.to_thread` |
 | Sharing a DB session across requests | Yield an `AsyncSession` per-request via a dependency |
 | Legacy `.query()` API | SQLAlchemy 2.0 style `select(Model).where(...)` |
 | `Base.metadata.create_all()` in production | Alembic migrations |

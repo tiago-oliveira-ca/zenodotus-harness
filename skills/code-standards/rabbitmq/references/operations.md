@@ -186,6 +186,21 @@ scrape_configs:
 | `rabbitmq_connections` | Sudden drop | Connection storm or broker restart |
 | `rabbitmq_global_messages_acknowledged_total` rate | Sudden drop | Consumer throughput degradation |
 
+The default `/metrics` endpoint aggregates across queues, so per-queue alerts need
+`/metrics/per-object` or `/metrics/detailed?family=...`.
+
+### Worker Lag Signals
+
+Thresholds are examples; set them from the queue's own latency target.
+
+| Signal | Source | Example alert |
+|---|---|---|
+| Queue lag | `rabbitmq_detailed_queue_messages_ready` (`/metrics/detailed?family=queue_coarse_metrics`); `lag` in Redis `XINFO GROUPS` (can be null); count of ready job rows | Rising for 10 min |
+| Oldest message age | `time() - rabbitmq_detailed_queue_head_message_timestamp` (`family=queue_metrics`), only where `head_message_timestamp > 0`; it needs publishers to set a timestamp and covers ready messages only, so pair it with the unacked count; `now() - min(created_at)` of ready job rows | > 5 min |
+| DLQ depth | Ready messages on the dead-letter queue; `XLEN` of the `:dlq` stream | > 0 |
+| PEL size | `pending` in `XINFO GROUPS`; idle time per entry in extended `XPENDING` | Growing, or any entry idle > lease time |
+| Lease expiries | Claimed job rows with `locked_until < now()` | > 0 for two checks |
+
 ### RabbitMQ Management API Queries
 
 ```bash
