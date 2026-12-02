@@ -67,6 +67,11 @@ If every fix reveals a new failure somewhere else — you fix A and B breaks, yo
 **stop patching.** That cascade means the design is wrong, not that you have many small bugs. Escalate
 to Scope (`zeno-insight`): the structure needs rethinking, not another patch.
 
+On Claude Code this signal is also counted for you: `zeno-failure-tracker.sh` fingerprints each
+failing shell command (program + first error line, paths and numbers masked) and, on the third
+identical failure in a session, adds a reminder to stop patching and return to phase 1. Treat that
+reminder as the cue to re-investigate, not as noise to work around.
+
 If the root cause is a pile of special cases, or a hidden link between pieces that must change
 together, suggest `/untangle` for that area to the user. It runs only when they start it.
 

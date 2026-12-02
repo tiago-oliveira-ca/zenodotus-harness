@@ -112,7 +112,7 @@ def read_recent_card(entry, since):
 
 def seen_path(session):
     name = re.sub(r"[^A-Za-z0-9_-]", "_", str(session or "unknown"))[:80]
-    folder = os.path.join(os.path.expanduser("~"), ".claude", "metrics", "evidence-stop")
+    folder = os.path.join((os.environ.get("HOME") or os.path.expanduser("~")), ".claude", "metrics", "evidence-stop")
     return folder, os.path.join(folder, name + ".json")
 
 
