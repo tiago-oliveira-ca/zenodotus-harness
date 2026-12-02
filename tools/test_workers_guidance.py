@@ -116,5 +116,70 @@ class ConsumerTests(unittest.TestCase):
         )
 
 
+REDIS = SKILLS / "zeno-stack/zeno-redis-patterns/SKILL.md"
+PG_PATTERNS = SKILLS / "zeno-stack/zeno-postgres-patterns/SKILL.md"
+PG = SKILLS / "code-standards/database-data-modeling/postgres/SKILL.md"
+MIGRATIONS = SKILLS / "zeno-stack/zeno-database-migrations/SKILL.md"
+
+
+class RedisStreamsTests(unittest.TestCase):
+    def test_consumer_recovers_pending_entries(self):
+        body = text(REDIS)
+        self.assertIn("xautoclaim", body)
+        self.assertRegex(body, r"\{stream: '0'\}")
+        self.assertRegex(body, r":dlq")
+        self.assertNotRegex(
+            body, r"except Exception:\s*\n\s*pass\s*# group already exists"
+        )
+        self.assertIn("BUSYGROUP", body)
+
+    def test_streams_durability_and_ttl_rule(self):
+        body = flat(REDIS)
+        self.assertRegex(body, r"(?i)appendfsync")
+        self.assertRegex(body, r"(?i)except stream")
+
+
+class PostgresQueueTests(unittest.TestCase):
+    def test_lease_and_fencing(self):
+        for path in (PG_PATTERNS, PG):
+            with self.subTest(path=path.name):
+                body = text(path)
+                self.assertIn("locked_until", body)
+                self.assertRegex(body, r"locked_by = :me|locked_by = \$\d")
+        self.assertRegex(flat(PG), r"(?i)claim[^.]*commit[^.]*then process")
+        self.assertIn("attempts < $max", text(PG_PATTERNS))
+        self.assertRegex(
+            text(PG_PATTERNS), r"status = 'dead'[^\n]*\n?[^\n]*attempts >= \$max"
+        )
+
+    def test_pooling_caveat_and_notify(self):
+        body = flat(PG_PATTERNS)
+        self.assertNotIn(
+            "No session-level features (advisory locks, `SET LOCAL`, prepared statements)",
+            text(PG_PATTERNS),
+        )
+        self.assertRegex(
+            body, r"(?i)pg_advisory_xact_lock[^|]*fine|transaction-scoped[^|]*fine"
+        )
+        self.assertRegex(
+            flat(PG) + flat(PG_PATTERNS), r"(?i)NOTIFY[^.]*(hint|not durable)"
+        )
+
+    def test_advisory_lock_and_bloat(self):
+        self.assertNotIn("hashtext(", text(PG))
+        self.assertIn("n_dead_tup", text(PG))
+
+
+class MigrationBackfillTests(unittest.TestCase):
+    def test_backfill_terminates(self):
+        body = text(MIGRATIONS)
+        self.assertIn("email IS NOT NULL", body)
+        self.assertNotRegex(
+            body,
+            r"normalized_email IS NULL\s*\n\s*LIMIT batch_size\s*\n\s*FOR UPDATE SKIP LOCKED",
+        )
+        self.assertRegex(flat(MIGRATIONS), r"(?i)outside (a|any) transaction")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -239,24 +239,63 @@ def subscribe_events(channel: str):
             handle(json.loads(message['data']))
 ```
 
-**Streams** — durable, consumer-group based, at-least-once delivery, replayable:
+**Streams** — consumer groups, replayable. At-least-once only if the consumer also recovers its
+pending entries: an entry delivered to a consumer that crashes stays in the group's pending list
+(PEL) until someone reads it by ID or claims it. Durability depends on persistence: use AOF
+(`appendfsync everysec` or `always`) and remember that replication is asynchronous — an entry
+acknowledged by the primary can be missing after a failover (`WAIT` narrows the window).
 
 ```python
+import redis
+
+MAX_DELIVERIES = 5
+
 def emit(stream: str, event: dict):
-    r.xadd(stream, event, maxlen=10000)
+    # MAXLEN trims by count whether or not groups have processed the entries: size it above the
+    # largest backlog you tolerate (on Redis >= 8.2, trimming with ACKED keeps unprocessed entries).
+    r.xadd(stream, event, maxlen=1_000_000, approximate=True)
 
 try:
     r.xgroup_create('events:orders', 'processor', id='0', mkstream=True)
-except Exception:
-    pass  # group already exists
+except redis.ResponseError as exc:
+    if 'BUSYGROUP' not in str(exc):   # only "group already exists" is expected
+        raise
 
-def consume(stream: str, group: str, consumer: str):
+def handle(stream, group, consumer, entries):
+    for msg_id, data in entries:
+        try:
+            process(data)                     # idempotent: entries can be delivered again
+            r.xack(stream, group, msg_id)
+        except Exception:
+            logger.exception('stream entry failed', extra={'stream_id': msg_id})   # left pending
+
+def dead_letter_poison(stream, group):
+    for p in r.xpending_range(stream, group, min='-', max='+', count=100, idle=60_000):
+        # idle: skip entries a live consumer is still working on
+        if p['times_delivered'] >= MAX_DELIVERIES:
+            entry = r.xrange(stream, min=p['message_id'], max=p['message_id'])
+            if entry:   # empty when MAXLEN already trimmed it: just ack
+                r.xadd(f'{stream}:dlq', {**entry[0][1], 'source_id': p['message_id']})
+            r.xack(stream, group, p['message_id'])
+
+def consume(stream: str, group: str, consumer: str, stop):
+    cursor = '0-0'
+    # 1. On start, re-read this consumer's own pending entries (ID '0' = my PEL, not new entries)
     while True:
-        messages = r.xreadgroup(group, consumer, {stream: '>'}, count=10, block=2000)
-        for _, entries in (messages or []):
-            for msg_id, data in entries:
-                process(data)
-                r.xack(stream, group, msg_id)
+        reply = r.xreadgroup(group, consumer, {stream: '0'}, count=100) or []
+        entries = [e for _, es in reply for e in es]
+        if not entries:
+            break
+        handle(stream, group, consumer, entries)   # failures stay pending for XAUTOCLAIM below
+    while not stop.is_set():
+        # 2. Take over entries idle too long on crashed consumers (3-element reply: Redis >= 7)
+        cursor, claimed, _ = r.xautoclaim(stream, group, consumer, min_idle_time=60_000,
+                                          start_id=cursor, count=10)
+        handle(stream, group, consumer, claimed)
+        dead_letter_poison(stream, group)
+        # 3. New entries
+        for _, entries in r.xreadgroup(group, consumer, {stream: '>'}, count=10, block=2000) or []:
+            handle(stream, group, consumer, entries)
 ```
 
 Prefer Streams over Pub/Sub whenever you need delivery guarantees, consumer groups, or
@@ -279,8 +318,9 @@ resource:date            stats:pageviews:2024-01-01
 | Leaderboard | 1h–24h |
 | Static/reference data | 1h–1 week |
 
-Every key gets a TTL. A key without one accumulates forever and becomes memory
-pressure nobody notices until eviction starts.
+Every key gets a TTL, except stream and queue keys — a TTL there deletes every unprocessed
+entry at once; bound those with `MAXLEN`/`MINID` instead. A cache key without a TTL accumulates
+forever and becomes memory pressure nobody notices until eviction starts.
 
 ## Connection management
 
@@ -315,7 +355,8 @@ Set via `redis.conf`: `maxmemory-policy allkeys-lru`.
 | Anti-pattern | Instead |
 |---|---|
 | In-process rate limiter (`express-rate-limit` memory store) on a multi-replica API | Redis-backed fixed or sliding window (see Rate Limiting above) |
-| Keys with no TTL | Always set a TTL |
+| Cache keys with no TTL | Always set a TTL (streams and queues: bound with `MAXLEN`/`MINID`, never a TTL) |
+| Stream consumer that only reads `>` | Drain its own PEL on start, `XAUTOCLAIM` stale entries, dead-letter by delivery count |
 | `KEYS *` in production | Use `SCAN` with a cursor |
 | Storing large blobs (>100KB) in Redis | Store a reference; fetch the blob from object storage |
 | One Redis instance for cache, queue, and locks | Separate DBs or instances so a queue backlog can't evict cache entries |

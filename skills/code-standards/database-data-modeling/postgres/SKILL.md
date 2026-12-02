@@ -427,15 +427,24 @@ UPDATE accounts SET balance = balance - $1 WHERE id = $2;
 UPDATE accounts SET balance = balance + $1 WHERE id = $3;
 COMMIT;
 
--- ✅ Use advisory locks for distributed coordination
-SELECT pg_advisory_xact_lock(hashtext('import_job_' || $1::text));
+-- ✅ Use transaction-scoped advisory locks for distributed coordination; the two-int form avoids
+--    hash collisions between unrelated jobs (hashtext is a 32-bit internal hash)
+SELECT pg_advisory_xact_lock(42 /* namespace: import jobs */, $1::int);   -- int ids
+-- bigint ids: use the single-key form, pg_advisory_xact_lock($1::bigint), within a dedicated id range
 
--- ✅ Prefer SELECT FOR UPDATE SKIP LOCKED for queue-like processing
-SELECT id, payload FROM jobs
-WHERE status = 'pending'
-ORDER BY created_at
-LIMIT 10
-FOR UPDATE SKIP LOCKED;
+-- ✅ Prefer FOR UPDATE SKIP LOCKED for queue-like processing — claim with a lease and commit,
+--    then process: never call external services while the row lock is held
+UPDATE jobs SET status = 'processing', locked_by = $1, locked_until = now() + interval '5 minutes',
+               attempts = attempts + 1
+WHERE id IN (SELECT id FROM jobs
+             WHERE attempts < $2
+               AND ((status = 'pending' AND run_at <= now())
+                 OR (status = 'processing' AND locked_until < now()))
+             ORDER BY run_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+RETURNING id, attempts, payload;
+-- finish fenced: UPDATE jobs SET status = 'done' WHERE id = :id AND locked_by = $1 AND attempts = :n;
+-- full lease / retry / dead-letter scheme: zeno-stack/zeno-postgres-patterns (queue processing).
+-- NOTIFY is a wake-up hint, not durable job storage: workers still poll the table.
 ```
 
 ### Common Table Expressions (CTEs)
@@ -703,12 +712,13 @@ VACUUM ANALYZE orders;
 -- ✅ Rebuild bloated indexes without locking
 REINDEX INDEX CONCURRENTLY idx_orders_user_id;
 
--- ✅ Check table bloat
-SELECT schemaname, tablename,
-       pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) AS total_size
-FROM pg_tables
-WHERE schemaname = 'public'
-ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;
+-- ✅ Check table bloat (dead tuples, not size; use pgstattuple for an exact figure)
+SELECT relname, n_live_tup, n_dead_tup,
+       round(100.0 * n_dead_tup / nullif(n_live_tup + n_dead_tup, 0), 1) AS dead_pct,
+       last_autovacuum
+FROM pg_stat_user_tables
+ORDER BY n_dead_tup DESC
+LIMIT 20;
 
 -- ✅ Check unused indexes
 SELECT schemaname, tablename, indexname, idx_scan
