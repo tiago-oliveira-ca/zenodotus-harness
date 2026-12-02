@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TEST_ROOT"' EXIT
 export HOME="$TEST_ROOT/home"
-export CLAUDE_HOME="$TEST_ROOT/claude"
+export CLAUDE_HOME="$TEST_ROOT/claude config"
 export CODEX_HOME="$TEST_ROOT/codex"
 export ZENO_AGENTS_SKILLS_DIR="$HOME/.agents/skills"   # required with a custom CODEX_HOME
 mkdir -p "$HOME"
@@ -26,6 +26,8 @@ test -f "$CLAUDE_HOME/CLAUDE.md" || fail "claude: CLAUDE.md missing"
 test -f "$CLAUDE_HOME/skills/zeno/SKILL.md" || fail "claude: zeno skill missing"
 test -f "$CLAUDE_HOME/hooks/zeno-session-start.sh" || fail "claude: session hook missing"
 test -x "$CLAUDE_HOME/hooks/zeno-advisor-guard.sh" || fail "claude: advisor guard hook missing or not executable"
+test -x "$CLAUDE_HOME/hooks/zeno-enforce.sh" || fail "claude: enforce hook missing or not executable"
+test -x "$CLAUDE_HOME/hooks/zeno-evidence-stop.sh" || fail "claude: evidence stop hook missing or not executable"
 test ! -e "$CODEX_HOME" || fail "default target must not touch CODEX_HOME"
 
 # --- codex target ---
@@ -43,6 +45,32 @@ for BAD_HOME in "${BAD_HOMES[@]}"; do
   if CODEX_HOME="$BAD_HOME" bash "$REPO_ROOT/install.sh" --target codex >/dev/null 2>&1; then fail "unsafe CODEX_HOME should be refused: $BAD_HOME"; fi
   test ! -e "$BAD_HOME" || fail "unsafe CODEX_HOME must not create anything: $BAD_HOME"
 done
+
+# --- a user's own hooks and permission rules survive, and ours are added once ---
+PYSEED=python3
+command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1 || PYSEED=python
+"$PYSEED" - "$CLAUDE_HOME/settings.json" <<'SEED'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+data["hooks"].setdefault("PreToolUse", []).append({"hooks": [{"type": "command", "command": "/home/u/.config/iterm2/cc-status"}]})
+data["permissions"] = {"allow": ["Bash(ls:*)"], "deny": ["Read(.env)", "Bash(curl:*)"]}
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+SEED
+
+# A wrapper and a different matcher must survive without suppressing registration.
+"$PYSEED" - "$CLAUDE_HOME/settings.json" <<'SEED'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+entries = data["hooks"]["PreToolUse"]
+managed = next(entry for entry in entries if entry.get("matcher") == "Bash")
+managed["matcher"] = "Read"
+entries.append({"matcher": "Bash", "hooks": [
+    {"type": "command", "command": "bash ~/bin/my-zeno-enforce.sh"},
+]})
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+SEED
 
 # --- all targets, twice: idempotent, hooks registered exactly once ---
 bash "$REPO_ROOT/install.sh" --target all >/dev/null
@@ -91,14 +119,56 @@ data["hooks"]["SessionStart"] = data["hooks"]["SessionStart"][:1]
 json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
 CLEAN
 
+# The bash running this test, as a path Python can launch: on Windows a bare `bash` from Python
+# resolves to System32's WSL bash, not Git Bash.
+TEST_BASH="$BASH"
+command -v cygpath >/dev/null 2>&1 && TEST_BASH="$(cygpath -w "$BASH")"
+export TEST_BASH
 "$PYBIN" - "$CLAUDE_HOME/settings.json" "$CODEX_HOME/hooks.json" <<'PY'
-import json, sys
+import json, os, shlex, subprocess, sys, tempfile
+from pathlib import Path
 claude, codex = (json.load(open(p))["hooks"] for p in sys.argv[1:3])
 def count(entries, marker):
     return sum(marker in h.get("command", "") for e in entries for h in e.get("hooks", []))
 assert count(claude["SessionStart"], "zeno-session-start.sh") == 1, "claude SessionStart not exactly once"
 assert count(claude["Stop"], "zeno-cost-tracker.sh") == 1, "claude Stop not exactly once"
 assert count(codex["SessionStart"], "zeno-session-start.sh") == 1, "codex SessionStart not exactly once"
+managed_path = Path(sys.argv[1]).resolve().parent / "hooks/zeno-enforce.sh"
+assert [e.get("matcher") for e in claude["PreToolUse"] for h in e["hooks"]
+        if Path(shlex.split(h["command"])[-1]) == managed_path] == ["Read", "Bash"]
+assert count(claude["PreToolUse"], "my-zeno-enforce.sh") == 1
+assert count(claude["Stop"], "zeno-evidence-stop.sh") == 1, "claude Stop evidence not exactly once"
+def run_installed(event, script, payload):
+    command = next(h["command"] for e in claude[event] for h in e["hooks"] if e.get("matcher") in (None, "Bash") and Path(shlex.split(h["command"])[-1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script)
+    assert Path(shlex.split(command)[1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script, command
+    return subprocess.run([os.environ["TEST_BASH"], "-c", command], input=json.dumps(payload), text=True, capture_output=True)
+
+pre_tool = run_installed("PreToolUse", "zeno-enforce.sh", {"tool_name": "Bash", "tool_input": {"command": "cat .env"}})
+assert pre_tool.returncode == 2 and "zeno-enforce" in pre_tool.stderr, pre_tool
+with tempfile.TemporaryDirectory() as scratch:
+    card = Path(scratch) / ".zeno/docs/stories/STORY-install.md"
+    card.parent.mkdir(parents=True)
+    card.write_text("**Status:** testing\n\n## Proof\n", encoding="utf-8")
+    payload = {"cwd": scratch, "stop_hook_active": False}
+    stop = run_installed("Stop", "zeno-evidence-stop.sh", payload)
+    assert stop.returncode == 0 and json.loads(stop.stdout)["decision"] == "block", stop
+    payload["stop_hook_active"] = True
+    retry = run_installed("Stop", "zeno-evidence-stop.sh", payload)
+    assert retry.returncode == 0 and retry.stdout == "", retry
+assert count(claude["PreToolUse"], "iterm2/cc-status") == 1, "user's own PreToolUse hook lost"
+assert "PreToolUse" not in codex, "enforcement hooks are Claude Code only"
+perms = json.load(open(sys.argv[1]))["permissions"]
+assert perms["allow"] == ["Bash(ls:*)"], perms
+assert "Bash(curl:*)" in perms["deny"], "user's deny rule lost"
+for rule in ("Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa)",
+             "Read(~/.aws/credentials)", "Read(**/.npmrc)", "Read(**/.kube/config)",
+             "Read(**/.docker/config.json)", "Read(**/credentials.json)", "Read(**/secrets.json)",
+             "Read(**/id_rsa)", "Read(**/id_ed25519)", "Read(**/id_ecdsa)"):
+    assert perms["deny"].count(rule) == 1, (rule, perms["deny"])
+assert len(perms["deny"]) == len(set(perms["deny"])), "duplicate deny rules"
+assert not [r for r in perms["deny"] if r == "Read(**/.env.*)"], "template .env files must stay readable"
+assert "Read(~/.ssh/**)" not in perms["deny"], "ssh config and known_hosts stay readable"
+assert "Read(~/.ssh/id_*)" not in perms["deny"], "public keys stay readable"
 import glob, os
 leftovers = glob.glob(os.path.join(os.path.dirname(sys.argv[1]), ".zeno-tmp-*")) + glob.glob(os.path.join(os.path.dirname(sys.argv[2]), ".zeno-tmp-*"))
 assert not leftovers, f"temp files left behind: {leftovers}"
@@ -108,5 +178,18 @@ PY
 # --- the installed SessionStart hook runs and emits valid JSON ---
 (cd "$TEST_ROOT" && bash "$CLAUDE_HOME/hooks/zeno-session-start.sh" </dev/null | "$PYBIN" -c 'import json,sys; json.load(sys.stdin)') \
   || fail "installed session hook did not emit valid JSON"
+
+# Both invocations address the same default installation.
+(unset CLAUDE_HOME; bash "$REPO_ROOT/install.sh" >/dev/null)
+CLAUDE_HOME="$HOME/.claude" bash "$REPO_ROOT/install.sh" >/dev/null
+"$PYBIN" - "$HOME/.claude/settings.json" <<'DEFAULT'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    hooks = json.load(stream)["hooks"]
+for event, script in (("PreToolUse", "zeno-enforce.sh"), ("Stop", "zeno-evidence-stop.sh")):
+    count = sum(script in hook.get("command", "") for entry in hooks[event]
+                for hook in entry["hooks"])
+    assert count == 1, (event, script, count)
+DEFAULT
 
 echo "install.sh test passed"
