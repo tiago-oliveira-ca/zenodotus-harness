@@ -64,7 +64,8 @@ def main() -> None:
     settings = Settings()                          # fails fast on bad config
     engine = create_engine(settings.db_url, pool_size=5, pool_pre_ping=True)   # after fork
     try:
-        handler = functools.partial(on_message, engine=engine)   # inject, don't import globals
+        # on_message(channel, method, properties, body, *, engine): inject, don't import globals
+        handler = functools.partial(on_message, engine=engine)
         run_consumer(stop, handler)   # python-pika.md §4 loop, consuming with `handler`
     finally:
         engine.dispose()

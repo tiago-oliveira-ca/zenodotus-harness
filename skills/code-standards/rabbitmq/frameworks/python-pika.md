@@ -169,7 +169,7 @@ import random
 import time
 import pika
 
-def run_consumer(stop: "threading.Event", on_message=on_message) -> None:
+def run_consumer(stop: "threading.Event", on_message) -> None:   # handler: §6 / §7
     delay = 1
     while not stop.is_set():
         conn = None
@@ -404,8 +404,8 @@ def declare_queue_with_dlx(channel, queue_name, exchange_name, routing_key, retr
     })
 ```
 
-No `x-message-ttl` or `x-max-length` on work queues by default: with the quorum default
-`drop-head` they discard unprocessed work silently. Add a TTL only for data that genuinely
+No `x-message-ttl` on work queues by default, and no length limit without
+`x-overflow: reject-publish`: TTL and the quorum default `drop-head` discard unprocessed work silently. Add a TTL only for data that genuinely
 expires; bound backlog with `x-overflow: reject-publish` so publishers see the pressure.
 
 ### Bounded retries and the give-up path

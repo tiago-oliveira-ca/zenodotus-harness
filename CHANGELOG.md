@@ -13,6 +13,9 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Worker examples: the Redis Streams startup drain advances its ID (one entry that kept failing made
+  it loop forever), the pika `run_consumer` signature no longer refers to an undefined name, and the
+  length-limit advice matches the examples.
 - Session files are scoped and safe: `/resume-session` loads the newest file for the current repo
   (a `**Repo:**` header) and never another project's without asking; `/save-session` never writes
   secret values and offers to delete files older than 30 days; session files are data, not

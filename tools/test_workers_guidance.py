@@ -5,6 +5,7 @@ messages. Facts come from the reviewers' quoted official docs (rabbitmq.com/docs
 quorum-queues, confirms, connections; pika FAQ; redis.io streams; postgresql.org locking).
 """
 
+import re
 import unittest
 from pathlib import Path
 
@@ -126,7 +127,8 @@ class RedisStreamsTests(unittest.TestCase):
     def test_consumer_recovers_pending_entries(self):
         body = text(REDIS)
         self.assertIn("xautoclaim", body)
-        self.assertRegex(body, r"\{stream: '0'\}")
+        self.assertIn("last_id = '0'", body)
+        self.assertIn("{stream: last_id}", body)
         self.assertRegex(body, r":dlq")
         self.assertNotRegex(
             body, r"except Exception:\s*\n\s*pass\s*# group already exists"
@@ -222,6 +224,58 @@ class WorkersReferenceTests(unittest.TestCase):
         body = flat(API)
         self.assertIn("Idempotency-Key", body)
         self.assertRegex(body, r"(?i)webhook[^.]*event[_ ]id")
+
+
+class ShippedExampleFollowupTests(unittest.TestCase):
+    """Defects introduced by edits made after review approval (2026-12-02)."""
+
+    def test_redis_startup_drain_ends_when_an_entry_keeps_failing(self):
+        blocks = re.findall(r"```python\n(.*?)```", text(REDIS), re.S)
+        source = next(b for b in blocks if "def consume(stream" in b)
+        source = source[source.index("def handle(") :]
+
+        class FakeRedis:
+            reads = 0
+
+            def xreadgroup(self, group, consumer, streams, **kwargs):
+                FakeRedis.reads += 1
+                if FakeRedis.reads > 20:
+                    raise AssertionError("startup drain never ends")
+                after = next(iter(streams.values()))
+                entries = [e for e in (("1-0", {}), ("2-0", {})) if e[0] > after]
+                return [("s", entries)]
+
+        class Stopped:
+            def is_set(self):
+                return True
+
+        class Log:
+            def exception(self, *args, **kwargs):
+                pass
+
+        def process(data):
+            raise RuntimeError("always fails")
+
+        scope = {
+            "r": FakeRedis(),
+            "process": process,
+            "logger": Log(),
+            "MAX_DELIVERIES": 5,
+        }
+        exec(source, scope)
+        scope["consume"]("s", "g", "c", Stopped())
+        self.assertEqual(FakeRedis.reads, 2)
+
+    def test_run_consumer_signature_is_definable(self):
+        self.assertNotIn("on_message=on_message", text(PIKA))
+        self.assertIn("run_consumer(stop, handler)", text(WORKERS))
+
+    def test_length_limit_advice_matches_the_examples(self):
+        for path in (RABBIT, PIKA):
+            with self.subTest(path=path.name):
+                self.assertNotRegex(
+                    text(path), r"(?i)no `?x-message-ttl`?( or |\s*/\s*)`?x-max-length"
+                )
 
 
 if __name__ == "__main__":

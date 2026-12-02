@@ -281,12 +281,14 @@ def dead_letter_poison(stream, group):
 def consume(stream: str, group: str, consumer: str, stop):
     cursor = '0-0'
     # 1. On start, re-read this consumer's own pending entries (ID '0' = my PEL, not new entries)
+    last_id = '0'   # must advance: a failed entry stays pending, so re-reading '0' never ends
     while True:
-        reply = r.xreadgroup(group, consumer, {stream: '0'}, count=100) or []
+        reply = r.xreadgroup(group, consumer, {stream: last_id}, count=100) or []
         entries = [e for _, es in reply for e in es]
         if not entries:
             break
         handle(stream, group, consumer, entries)   # failures stay pending for XAUTOCLAIM below
+        last_id = entries[-1][0]
     while not stop.is_set():
         # 2. Take over entries idle too long on crashed consumers (3-element reply: Redis >= 7)
         cursor, claimed, _ = r.xautoclaim(stream, group, consumer, min_idle_time=60_000,

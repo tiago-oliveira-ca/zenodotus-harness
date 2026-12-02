@@ -157,8 +157,8 @@ declare_queue(
         x-delivery-limit: 20,                    # explicit; also the RabbitMQ 4.x default
     }
 )
-# Work queues get no x-message-ttl / x-max-length by default: with the quorum default
-# overflow `drop-head` they discard unprocessed work silently. Add a TTL only for data that
+# Work queues get no x-message-ttl by default, and a length limit only with reject-publish: TTL and
+# the quorum default overflow `drop-head` discard unprocessed work silently. Add a TTL only for data that
 # genuinely expires.
 
 # ✅ Correct: stream queue for replay / high-throughput fan-out
