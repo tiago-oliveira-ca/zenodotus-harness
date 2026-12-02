@@ -119,8 +119,13 @@ data["hooks"]["SessionStart"] = data["hooks"]["SessionStart"][:1]
 json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
 CLEAN
 
+# The bash running this test, as a path Python can launch: on Windows a bare `bash` from Python
+# resolves to System32's WSL bash, not Git Bash.
+TEST_BASH="$BASH"
+command -v cygpath >/dev/null 2>&1 && TEST_BASH="$(cygpath -w "$BASH")"
+export TEST_BASH
 "$PYBIN" - "$CLAUDE_HOME/settings.json" "$CODEX_HOME/hooks.json" <<'PY'
-import json, shlex, subprocess, sys, tempfile
+import json, os, shlex, subprocess, sys, tempfile
 from pathlib import Path
 claude, codex = (json.load(open(p))["hooks"] for p in sys.argv[1:3])
 def count(entries, marker):
@@ -136,7 +141,7 @@ assert count(claude["Stop"], "zeno-evidence-stop.sh") == 1, "claude Stop evidenc
 def run_installed(event, script, payload):
     command = next(h["command"] for e in claude[event] for h in e["hooks"] if e.get("matcher") in (None, "Bash") and Path(shlex.split(h["command"])[-1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script)
     assert Path(shlex.split(command)[1]) == Path(sys.argv[1]).resolve().parent / "hooks" / script, command
-    return subprocess.run(["bash", "-c", command], input=json.dumps(payload), text=True, capture_output=True)
+    return subprocess.run([os.environ["TEST_BASH"], "-c", command], input=json.dumps(payload), text=True, capture_output=True)
 
 pre_tool = run_installed("PreToolUse", "zeno-enforce.sh", {"tool_name": "Bash", "tool_input": {"command": "cat .env"}})
 assert pre_tool.returncode == 2 and "zeno-enforce" in pre_tool.stderr, pre_tool
