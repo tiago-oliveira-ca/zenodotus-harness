@@ -33,6 +33,11 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- `tools/compaction_bench/bench.py`: a manual retention benchmark that plants twelve critical facts
+  in a Claude Code session, compacts it and scores what comes back, with or without the PreCompact
+  hook. First runs (Haiku, two each): with the hook 24/24 facts kept; without it 20/24 (one run lost
+  the retry limit, a commit hash, an approval and a timeout). `zeno-context-compaction` now lists what
+  survives compaction (auto memory, the 5,000-token skill cap, re-read files, summarized hook context).
 - `code-standards/python/references/workers.md`: one owner for Python worker engineering —
   choosing the simplest execution model (no new task framework by default), lifecycle and graceful
   shutdown, structured concurrency (TaskGroup, Semaphore, timeouts, one session per task), the
