@@ -6,6 +6,12 @@ so earlier history is not listed.
 
 ## 2026-12-02
 
+### Changed
+- The `zeno` skill opens with a Core section holding every gate's binding rules in about 1,300
+  tokens, so they survive compaction (Claude Code re-injects only the first 5,000 tokens of a skill).
+  Against a copy cut to that size, the zeno evals pass 29 of 31 expectations, and the one rule the
+  Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
+
 ### Added
 - Claude Code: `zeno-precompact.sh` (PreCompact) makes every compaction — manual `/compact` and
   automatic — follow the `zeno-context-compaction` rubric (Task-State lines, exact values, approvals
