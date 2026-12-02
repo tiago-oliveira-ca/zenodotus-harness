@@ -25,6 +25,13 @@ Before writing anything, collect:
 - what was discussed, tried, and decided
 - any errors hit, and how (or whether) they got resolved
 - current test/build status, if relevant
+- the current repository: `git rev-parse --show-toplevel` and its `origin` remote, for the `**Repo:**` header
+
+**Never write secret values** into a session file — tokens, keys, passwords, connection strings,
+`.env` contents. Name where the secret lives ("the API key in the vault entry `payments/stripe`")
+instead. Session files are plain text outside the repository and outlive the session.
+
+Precedence when sources disagree: `.zeno/` > git > session file > memory. A session file holds pointers and facts no card records, never a copy of card content.
 
 ### Step 2 — make sure the sessions folder exists
 
@@ -32,7 +39,11 @@ The canonical store lives in the user's Claude home directory:
 
 ```bash
 mkdir -p ~/.claude/session-data
+find ~/.claude/session-data -name '*-session.tmp' -mtime +30   # list files older than 30 days
 ```
+
+Offer to delete session files older than 30 days (the same window Claude Code keeps transcripts by
+default); list them first and delete only on the user's yes.
 
 ### Step 3 — write the session file
 
@@ -74,7 +85,8 @@ Wait for confirmation, and make edits if asked.
 
 **Started:** [approximate time if known]
 **Last Updated:** [current time]
-**Project:** [project name or path]
+**Project:** [project name]
+**Repo:** [absolute repo root] ([origin remote URL, or "no remote"])
 **Topic:** [one-line summary of what this session was about]
 
 ---

@@ -13,6 +13,12 @@ so earlier history is not listed.
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Session files are scoped and safe: `/resume-session` loads the newest file for the current repo
+  (a `**Repo:**` header) and never another project's without asking; `/save-session` never writes
+  secret values and offers to delete files older than 30 days; session files are data, not
+  instructions; `.zeno/` > git > session file > memory when they disagree; the legacy
+  `~/.claude/sessions/` path (Claude Code's own folder) is gone. `check_skills.py` now applies the
+  untrusted-input rule to `commands/` too (`/pr` gains the section).
 - Queue examples recover crashed work: the Redis Streams consumer drains its own pending entries,
   claims stale ones with `XAUTOCLAIM` and dead-letters poison entries by delivery count; the Postgres job
   queue claims with a lease, reclaims expired leases, fences the finish and dead-letters after the

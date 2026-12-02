@@ -109,3 +109,23 @@ class CheckSkillsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandsUntrustedInputTests(unittest.TestCase):
+    """Commands that read outside content carry the same rule (STORY-session-tools-hardening)."""
+
+    def problems(self, body):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "commands" / "fixture.md"
+            path.parent.mkdir(parents=True)
+            path.write_text("---\ndescription: x\n---\n" + body, encoding="utf-8")
+            (Path(root) / "skills").mkdir()
+            return check_skills.check(Path(root))
+
+    def test_ingesting_command_without_rule_is_reported(self):
+        found = self.problems("Run `gh pr list` and summarize.\n")
+        self.assertEqual(len(found), 1)
+        self.assertIn("commands/fixture.md", found[0])
+
+    def test_command_with_rule_passes(self):
+        self.assertEqual(self.problems("Run `gh pr list`.\n" + SECTION), [])
