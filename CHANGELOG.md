@@ -18,6 +18,8 @@ so earlier history is not listed.
   idempotent interval write; the Facade charge carries an idempotency key; the process-pool example has
   a `__main__` guard; the RabbitMQ operations reference lists worker lag signals and which metrics
   endpoint serves per-queue data.
+- Codex now gets `zeno-repo-map` and `zeno-call-sites`; a test fails when an agent or command has no Codex
+  mapping. Their text no longer assumes the Haiku model.
 - `zeno-enforce.sh` judges a heredoc by what receives it. Text for a plain `cat`, `tee`, `git commit`,
   `git tag` or `gh pr|issue|release` text command is no longer denied for naming a credential file,
   unless the same command could run the file it writes; `python` bodies are checked by their quoted
