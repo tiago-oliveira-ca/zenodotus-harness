@@ -35,6 +35,22 @@ decisions, open items, exact values and next step must survive. Chat narration m
   steer the summarizer; the hook does. Elsewhere (Codex, or with the hook removed) pass this rubric
   through `/compact <instructions>` yourself.
 
+What else survives compaction on Claude Code (code.claude.com/docs/en/context-window, checked
+2026-12-01):
+- **Auto memory** (`MEMORY.md`) is re-injected from disk, like project-root `CLAUDE.md`.
+- **Invoked skill bodies** come back capped at **5,000 tokens per skill and 25,000 in total**,
+  oldest dropped first — a long skill keeps only its head (zeno keeps its binding rules in a Core
+  section at the top for this reason).
+- Up to **five** recently read or edited files are re-read, most recently modified first.
+- Context that hooks added earlier is **summarized** with the rest of the conversation, not kept
+  verbatim; SessionStart hooks matching `compact` run again.
+- Rules with `paths:` frontmatter and nested `CLAUDE.md` files reload only when a matching file is
+  touched again.
+
+How much survives is measurable: `tools/compaction_bench/bench.py` plants twelve critical facts
+(a negation, numbers, a path, a hash, an approval, a refusal, a failing test, the next step),
+compacts the session and scores what comes back, with or without the PreCompact hook.
+
 ## Recover state before history
 
 For an existing Zeno thread, read the current repo-root `.zeno/project.md` and its active card first.
