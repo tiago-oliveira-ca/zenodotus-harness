@@ -45,8 +45,10 @@ alias does not count: the installers execute every candidate and skip stubs.
 
 - **`--target claude`** (default): copies `skills/`, `agents/`, `commands/` and the Claude-target `hooks/*.sh`
   into `~/.claude` (override with `CLAUDE_HOME`), installs `CLAUDE.md` (saving `CLAUDE.md.bak-<timestamp>`
-  first if it differs), and registers the SessionStart and Stop hooks in `settings.json` through the two
-  `*.fragment.json` files. Copy-only, idempotent, with a name-set drift warning for files that linger after a prune.
+  first if it differs), and registers the SessionStart, Stop and PreToolUse hooks in
+  `settings.json` through the hook fragments. It adds secret-file deny rules and preserves your
+  existing hooks and permissions. Repeated installs are idempotent and report files left behind
+  after a prune.
 - **`--target codex`**: generates a Codex tree with `tools/codex/build_codex.py`, since Codex has no per-file
   subagent primitive and deprecated custom prompts. `agents/` and `commands/` are folded into the skill that owns
   them (`tools/codex/fold-map.toml`). Installs the skills into `~/.agents/skills` (Codex's global skills folder; override with
@@ -109,7 +111,13 @@ live in `skills/zeno/references/arbitration.md` and `evidence-contract.md`.
 - **25 commands** — `/zeno`, `/docs-drift`, `/skill-evals`, plus dev and session tooling.
 - **Hooks** — `zeno-session-start.sh` keeps the loop always-on and notes when a `.zeno/` thread exists
   (it injects no file text); `zeno-cost-tracker.sh` (Claude Code only) logs session cost to
-  `~/.claude/metrics/costs.jsonl` for `/cost-report`.
+  `~/.claude/metrics/costs.jsonl` for `/cost-report`. Claude Code only: `zeno-enforce.sh` (PreToolUse on
+  Bash) checks command text for protected file paths, including common credential filenames and
+  literal paths in inline scripts. It denies force pushes targeting `main` or `master` and force
+  pushes with ambiguous destinations. Listed push, merge, release, publish, deploy and recursive
+  force-delete commands ask for confirmation. Claude Code's file permissions also cover `.env.*`,
+  including template names. `zeno-evidence-stop.sh` (Stop) blocks a stop attempt when a recently
+  changed Story, Feature or Task says testing or closed and its Proof lacks an evidence result.
 
 ## Using it
 
@@ -132,7 +140,7 @@ operations within stated conditions through its own instructions.
 CLAUDE.md                  arbitration document for Claude Code (installs to ~/.claude/CLAUDE.md)
 AGENTS.md                  arbitration document for Codex (installs to ~/.codex/AGENTS.md)
 skills/  agents/  commands/  hooks/        the library; hooks/codex/ holds the Codex SessionStart hook
-session-hook.fragment.json  cost-hook.fragment.json    canonical hook registrations merged by install.sh
+*-hook.fragment.json       canonical hook registrations merged by install.sh
 install.sh                 the installer (macOS, Linux, WSL, Git Bash); --target claude|codex|all
 install.ps1                Windows launcher: finds Git Bash and runs install.sh
 install-codex.sh           the Codex engine install.sh calls (also runnable directly)

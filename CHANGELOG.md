@@ -7,6 +7,11 @@ so earlier history is not listed.
 ## 2026-12-01
 
 ### Added
+- Claude Code adds a Bash `PreToolUse` check for protected credential paths, prompts before
+  listed risky commands, and denies force pushes to trunk or ambiguous destinations. The
+  installer preserves existing hooks and permissions and adds file-tool deny rules. A `Stop`
+  hook checks recently changed Zeno cards in testing or closed status for an evidence result, blocking
+  each card version at most once per session.
 - `hooks/zeno-advisor-guard.sh`: the eight read-only reviewer agents that can run shell commands
   now carry a frontmatter `PreToolUse` hook that blocks commands changing git state (switch,
   checkout, stash, reset, commit, push, rebase, branch/tag/worktree changes, and more) and commands

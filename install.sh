@@ -76,22 +76,26 @@ else
   echo "  ✓ CLAUDE.md installed"
 fi
 
-# --- Self-wire the SessionStart and Stop hooks into settings.json (idempotent) ---
+# --- Self-wire the SessionStart, Stop and PreToolUse hooks and the secret-file deny rules into
+#     settings.json (idempotent; the user's own hooks and rules are kept) ---
 # NOTE: this must be settings.json, not settings.local.json. Claude Code only recognizes
 # settings.local.json as a PROJECT-scoped file (<repo-root>/.claude/settings.local.json,
 # read when $HOME is a git repo root and the CLI is launched from within it). A file at
 # the literal global path $HOME/.claude/settings.local.json is never loaded — writing hooks
 # there silently no-ops forever. See https://code.claude.com/docs/en/settings.md.
 SETTINGS="$DEST/settings.json"
-"$PY" - "$SETTINGS" "$STAMP" \
+"$PY" - "$SETTINGS" "$STAMP" "$(to_native_path "$HOME/.claude")" \
   "SessionStart" "$SRC/session-hook.fragment.json" "zeno-session-start.sh" \
   "Stop" "$SRC/cost-hook.fragment.json" "zeno-cost-tracker.sh" \
+  "PreToolUse" "$SRC/enforce-hook.fragment.json" "zeno-enforce.sh" \
+  "Stop" "$SRC/evidence-hook.fragment.json" "zeno-evidence-stop.sh" \
 <<'PY'
-import json, os, sys, shutil
+import json, os, shlex, sys, shutil
+from pathlib import Path
 
-settings_path, stamp = sys.argv[1], sys.argv[2]
+settings_path, stamp, default_home = sys.argv[1:4]
 settings_name = os.path.basename(settings_path)
-specs = list(zip(sys.argv[3::3], sys.argv[4::3], sys.argv[5::3]))  # (event, fragment_path, marker)
+specs = list(zip(sys.argv[4::3], sys.argv[5::3], sys.argv[6::3]))  # (event, fragment_path, marker)
 
 data = {}
 if os.path.exists(settings_path):
@@ -126,7 +130,7 @@ def is_ours(command, script):
     )
 
 
-def collapse_duplicates(entries, script):
+def collapse_duplicates(entries, matches):
     """Keep the first of our hooks; drop later copies under an entry with the same other fields
     (matcher etc.), and drop entries left empty. User hooks and lookalikes are never touched."""
     first_fields, kept, removed = None, [], 0
@@ -134,7 +138,7 @@ def collapse_duplicates(entries, script):
         fields = {k: v for k, v in entry.items() if k != "hooks"}
         hooks_list = []
         for hook in entry.get("hooks", []):
-            if is_ours(hook.get("command", ""), script):
+            if matches(entry, hook):
                 if first_fields is None:
                     first_fields = fields
                 elif fields == first_fields:
@@ -156,8 +160,35 @@ for event, fragment_path, marker in specs:
         print(f"  ! {event} hook NOT registered — fragment unusable ({fragment_path}: {exc}); register by hand.")
         continue
     entries = hooks.setdefault(event, [])
-    if has_marker(entries, marker):
-        collapsed, removed = collapse_duplicates(entries, marker)
+    if marker in {"zeno-enforce.sh", "zeno-evidence-stop.sh"}:
+        expected = frag[0]
+        expected_hook = expected["hooks"][0]
+        install_home = Path(settings_path).parent.resolve()
+        script_path = install_home / "hooks" / marker
+        default_command = expected_hook["command"]
+        if os.environ.get("CLAUDE_HOME"):
+            expected_hook["command"] = "bash " + shlex.quote(script_path.as_posix())
+        is_default_home = install_home == Path(default_home).resolve()
+
+        def matches(entry, hook):
+            if (entry.get("matcher", "") != expected.get("matcher", "")
+                    or hook.get("type") != expected_hook["type"]):
+                return False
+            command = hook.get("command", "")
+            if is_default_home and command == default_command:
+                return True
+            # Accept only the literal, safely quoted command emitted by the installer.
+            return command == "bash " + shlex.quote(script_path.as_posix())
+
+        present = any(matches(entry, hook) for entry in entries
+                      for hook in entry.get("hooks", []))
+    else:
+        def matches(entry, hook):
+            return is_ours(hook.get("command", ""), marker)
+
+        present = has_marker(entries, marker)
+    if present:
+        collapsed, removed = collapse_duplicates(entries, matches)
         if removed:
             hooks[event] = collapsed
             changed = True
@@ -168,6 +199,30 @@ for event, fragment_path, marker in specs:
     entries.extend(frag)
     changed = True
     print(f"  ✓ {event} hook registered in {settings_name}")
+
+# Secret files are denied to the built-in file tools (Read, Grep, Glob, Edit). Additive only: the
+# user's own allow/deny/ask rules are never removed or reordered. Shell access is zeno-enforce.sh's.
+SECRET_READ_DENY = [
+    # Explicit .env variants, not `.env.*`: a glob would also hide .env.example/.sample/.template,
+    # which the shell hook deliberately allows and a deny rule cannot carve back out.
+    "Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Read(**/.env.prod)",
+    "Read(**/.env.development)", "Read(**/.env.dev)", "Read(**/.env.staging)",
+    "Read(**/.env.test)", "Read(**/.env.*.local)", "Read(**/.secrets)", "Read(**/.netrc)", "Read(**/.pgpass)",
+    "Read(**/.npmrc)", "Read(**/.pypirc)", "Read(**/credentials.json)", "Read(**/secrets.json)",
+    "Read(**/*.pem)", "Read(**/*.key)", "Read(~/.aws/credentials)",
+    "Read(**/id_rsa)", "Read(**/id_ed25519)", "Read(**/id_ecdsa)",
+    "Read(**/.aws/credentials)",
+    "Read(**/.kube/config)", "Read(**/.docker/config.json)",
+]
+permissions = data.setdefault("permissions", {})
+deny = permissions.setdefault("deny", []) if isinstance(permissions, dict) else None
+added = [rule for rule in SECRET_READ_DENY if rule not in deny] if isinstance(deny, list) else []
+if not isinstance(deny, list):
+    print("  ! permissions.deny is not a list — secret-file deny rules NOT added; add them by hand.")
+elif added:
+    deny.extend(added)
+    changed = True
+    print(f"  ✓ {len(added)} secret-file deny rule(s) added to permissions.deny")
 
 if changed:
     if os.path.exists(settings_path):
