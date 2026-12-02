@@ -50,6 +50,47 @@ bash "$REPO_ROOT/install.sh" --target all >/dev/null
 
 PYBIN=python3
 command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1 || PYBIN=python
+
+# --- a duplicated Zenodotus hook registration is collapsed to one on the next install ---
+"$PYBIN" - "$CLAUDE_HOME/settings.json" <<'DUP'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+ours = data["hooks"]["SessionStart"][0]
+data["hooks"]["SessionStart"].append(ours)  # an exact duplicate: collapsed
+# lookalikes the user owns: kept
+data["hooks"]["SessionStart"].append({"hooks": [{"type": "command", "command": "bash ~/bin/my-zeno-session-start.sh"}]})
+mixed = {k: v for k, v in ours.items() if k != "hooks"}  # same matcher as ours
+mixed["hooks"] = [{"type": "command", "command": ours["hooks"][0]["command"]},
+                  {"type": "command", "command": "echo user-hook-in-mixed-entry"}]
+data["hooks"]["SessionStart"].append(mixed)
+data["hooks"]["SessionStart"].append({"matcher": "resume", "hooks": [{"type": "command", "command": ours["hooks"][0]["command"]}]})
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+DUP
+bash "$REPO_ROOT/install.sh" >/dev/null
+"$PYBIN" - "$CLAUDE_HOME/settings.json" <<'ONE' || fail "claude: duplicate SessionStart registration not collapsed"
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+entries = data["hooks"]["SessionStart"]
+cmds = [h["command"] for e in entries for h in e.get("hooks", [])]
+ours = [c for c in cmds if c.endswith('/.claude/hooks/zeno-session-start.sh"')]
+default = [c for e in entries if e.get("matcher") != "resume" for h in e["hooks"] for c in [h["command"]]
+           if c.endswith('/.claude/hooks/zeno-session-start.sh"')]
+assert len(default) == 1, cmds                       # duplicate under the same matcher collapsed
+assert any(e.get("matcher") == "resume" for e in entries), entries  # different matcher kept
+assert "bash ~/bin/my-zeno-session-start.sh" in cmds, cmds          # user's wrapper kept
+assert "echo user-hook-in-mixed-entry" in cmds, cmds                 # user hook in a mixed entry kept
+assert cmds.index(default[0]) == 0, cmds                             # first one wins
+ONE
+# remove the test-only lookalikes so the checks below see an ordinary install
+"$PYBIN" - "$CLAUDE_HOME/settings.json" <<'CLEAN'
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+data["hooks"]["SessionStart"] = data["hooks"]["SessionStart"][:1]
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+CLEAN
+
 "$PYBIN" - "$CLAUDE_HOME/settings.json" "$CODEX_HOME/hooks.json" <<'PY'
 import json, sys
 claude, codex = (json.load(open(p))["hooks"] for p in sys.argv[1:3])

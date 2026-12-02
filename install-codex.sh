@@ -222,6 +222,45 @@ def has_marker(entries, marker):
     return any(marker in h.get("command", "")
                for e in entries for h in e.get("hooks", []))
 
+def is_ours(command, script):
+    """True only for the command these installers write: `bash|sh <dir>/hooks/<script>`.
+
+    A substring match would also catch a user's wrapper such as ~/bin/my-zeno-session-start.sh.
+    """
+    import shlex
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    return (
+        len(tokens) == 2
+        and os.path.basename(tokens[0]) in ("bash", "sh")
+        and os.path.basename(tokens[1]) == script
+        and os.path.basename(os.path.dirname(tokens[1])) == "hooks"
+    )
+
+
+def collapse_duplicates(entries, script):
+    """Keep the first of our hooks; drop later copies under an entry with the same other fields
+    (matcher etc.), and drop entries left empty. User hooks and lookalikes are never touched."""
+    first_fields, kept, removed = None, [], 0
+    for entry in entries:
+        fields = {k: v for k, v in entry.items() if k != "hooks"}
+        hooks_list = []
+        for hook in entry.get("hooks", []):
+            if is_ours(hook.get("command", ""), script):
+                if first_fields is None:
+                    first_fields = fields
+                elif fields == first_fields:
+                    removed += 1
+                    continue
+            hooks_list.append(hook)
+        if hooks_list:
+            new_entry = dict(entry)
+            new_entry["hooks"] = hooks_list
+            kept.append(new_entry)
+    return kept, removed
+
 def without_marker(entries, marker):
     kept_entries = []
     for entry in entries:
@@ -248,7 +287,14 @@ for event, script in specs:
             print(f"  · {script} not present yet — {event} hook remains unregistered")
         continue
     if has_marker(entries, marker):
-        print(f"  ✓ {event} hook already registered")
+        collapsed, removed = collapse_duplicates(entries, script)
+        if removed:
+            hooks[event] = collapsed
+            changed = True
+            print(f"  ✓ {event} hook already registered; removed {removed} duplicate registration(s)"
+                  f" — Codex may ask once to re-approve hooks listed after it")
+        else:
+            print(f"  ✓ {event} hook already registered")
         continue
     entries.append({"hooks": [{"type": "command", "command": f"bash \"{dest}/hooks/{script}\""}]})
     changed = True
