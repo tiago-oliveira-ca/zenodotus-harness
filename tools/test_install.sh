@@ -39,6 +39,7 @@ test -f "$CODEX_HOME/AGENTS.md" || fail "codex: AGENTS.md missing"
 test -f "$HOME/.agents/skills/zeno/SKILL.md" || fail "codex: zeno skill missing from ~/.agents/skills"
 test ! -e "$CODEX_HOME/skills/zeno" || fail "codex: managed skills must not land in CODEX_HOME/skills"
 test -f "$CODEX_HOME/hooks/zeno-session-start.sh" || fail "codex: session hook missing"
+grep -q '^compact_prompt = ' "$CODEX_HOME/config.toml" || fail "codex: compaction prompt missing"
 
 # --- a CODEX_HOME that could break out of the hook command's quotes is refused before anything is written ---
 # ($ and a backtick are valid in Windows file names; a double quote is not, so that case is Unix-only.)

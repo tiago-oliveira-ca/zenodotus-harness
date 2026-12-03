@@ -49,6 +49,9 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- The Codex installer adds the zeno compaction rubric as `compact_prompt` in `config.toml` (one marked block,
+  backed up first) when you have not set a prompt. Codex ignores it with providers that compact remotely,
+  including OpenAI's (read from the 0.172.0 source).
 - `tools/compaction_bench/bench.py`: a manual retention benchmark that plants twelve critical facts
   in a Claude Code session, compacts it and scores what comes back, with or without the PreCompact
   hook. First runs (Haiku, two each): with the hook 24/24 facts kept; without it 20/24 (one run lost
