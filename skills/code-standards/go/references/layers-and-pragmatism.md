@@ -56,8 +56,8 @@ func (r *OrderRepository) FindByID(ctx context.Context, id order.ID) (*order.Ord
 ```go
 func (h *OrderHandler) PlaceOrder(w http.ResponseWriter, r *http.Request) {
     var req placeOrderRequest
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-        writeError(w, http.StatusBadRequest, "malformed body")
+    if err := api.DecodeJSON(w, r, 1<<20, &req); err != nil { // production.md §3: bounded, one value
+        writeDecodeError(w, err) // 413 for *http.MaxBytesError, else 400
         return
     }
     res, err := h.placeOrder.Execute(r.Context(), req.toCommand())
@@ -103,6 +103,11 @@ event. If the system needs at-least-once delivery, publish via a **transactional
 insert the events into an `outbox` table inside the *same* transaction as the aggregate, and
 have a separate relay process read and publish them asynchronously.
 
+The relay claims rows in one short transaction, publishes after it commits, and marks each row in another
+only after the broker confirms it; it never publishes while a database transaction is open. Delivery is
+at-least-once, so consumers deduplicate. The schema and claim pattern belong to
+`code-standards/rabbitmq/SKILL.md` §10; fence stale workers as in `python/references/workers.md` §4.
+
 **[opinion]** For internal, non-critical events (cache invalidation, analytics pings), a
 direct publish is fine and an outbox is over-engineering for the stakes involved. For anything
 another bounded context depends on for *correctness* (not just freshness), use the outbox —
@@ -112,8 +117,8 @@ discovered in production, months later, and is expensive to diagnose after the f
 One more subtlety worth flagging explicitly rather than hiding: publishing *after* the
 aggregate is saved but *while still inside* a `tx.Do(...)`-style transaction wrapper is
 subtly wrong — the publish call happens before the transaction actually commits, so a
-publish can succeed for data that then rolls back. The correct shapes are: publish only after
-the wrapping transaction function returns successfully (outside the closure), or use the
+publish can succeed for data that then rolls back. For non-critical events, publish only after
+the wrapping transaction function returns successfully (outside the closure); otherwise use the
 outbox pattern so the event write is part of the same atomic unit as the aggregate write. If
 example code elsewhere shows the simpler (publish-inside-tx) version for readability, call out
 that it's simplified and not the version to actually ship.
@@ -125,6 +130,10 @@ here and nowhere else.
 
 ```go
 func main() {
+    ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+    defer stop()
+    context.AfterFunc(ctx, stop) // a second signal ends the process
+
     cfg := config.Load()
     pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
     if err != nil { log.Fatal(err) }
@@ -141,8 +150,10 @@ func main() {
     mux := http.NewServeMux()
     handler.Register(mux)
 
-    srv := &http.Server{Addr: cfg.Addr, Handler: mux}
-    // ... graceful shutdown on SIGTERM
+    srv := api.NewServer(cfg.Addr, mux) // production.md §3: timeouts set
+    // concurrency.md §5: drains on SIGTERM. log.Fatal skips the deferred pool.Close on purpose: after a
+    // missed deadline handlers may still be using it.
+    if err := server.Run(ctx, srv, cfg.ShutdownGrace); err != nil { log.Fatal(err) }
 }
 ```
 

@@ -49,6 +49,12 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- `zeno/references/arbitration.md` covers competing implementations: the current implementation is always a
+  candidate, rejection criteria apply whatever the score, scores are advisory, and missing evidence blocks.
+- Go standards beyond architecture: `references/concurrency.md` (goroutine ownership, bounded fan-out,
+  context, shutdown, races) and `references/production.md` (gates with real states, tests, security,
+  dependencies, performance, operations), with version notes, examples vetted by the test suite, and ten
+  evals with expectations. The architecture checklist applies only where those layers exist.
 - `tools/compaction_bench/bench.py`: a manual retention benchmark that plants twelve critical facts
   in a Claude Code session, compacts it and scores what comes back, with or without the PreCompact
   hook. First runs (Haiku, two each): with the hook 24/24 facts kept; without it 20/24 (one run lost
