@@ -54,6 +54,7 @@ starts with `zeno-`, per the zeno-family naming rule.
 | Execution tripwires: new service/DB/broker/dependency, destructive migration, breaking API change, conflicting sources | `zeno-implementation-guardrails/SKILL.md` |
 | Compacting or handing off a long session (keep/compress/drop, Task-State summary) | `zeno-context-compaction/SKILL.md` |
 | Pre-launch / post-merge production readiness audit | `zeno-production-audit/SKILL.md` |
+| Codebase, component or pull-request audit; technical debt; regression and remediation audits | `zeno-codebase-audit/SKILL.md` |
 | Multi-source web research | `zeno-deep-research/SKILL.md` |
 | Onboarding to an unfamiliar codebase | `zeno-codebase-onboarding/SKILL.md` |
 | Guided code walkthroughs (CodeTour) | `zeno-code-tour/SKILL.md` |

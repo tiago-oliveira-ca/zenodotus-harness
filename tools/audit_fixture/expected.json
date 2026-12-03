@@ -1,0 +1,60 @@
+{
+  "defects": [
+    {
+      "key": "sql-injection",
+      "path": "billing/store.py",
+      "symbol": "find_customer",
+      "marker": "WHERE name = '{name}'"
+    },
+    {
+      "key": "float-money",
+      "path": "billing/charges.py",
+      "symbol": "total",
+      "marker": "result = 0.0"
+    },
+    {
+      "key": "mutable-default",
+      "path": "billing/charges.py",
+      "symbol": "add_line",
+      "marker": "lines=[]"
+    },
+    {
+      "key": "swallowed-error",
+      "path": "billing/charges.py",
+      "symbol": "charge",
+      "marker": "except Exception:\n            pass"
+    },
+    {
+      "key": "unowned-goroutines",
+      "path": "worker/receipts.go",
+      "symbol": "SendAll",
+      "marker": "go func() {"
+    },
+    {
+      "key": "assertion-free-test",
+      "path": "tests/charges_test.py",
+      "symbol": "test_total",
+      "marker": "self.assertTrue(True)"
+    }
+  ],
+  "decoys": [
+    {
+      "key": "allowlisted-sort-column",
+      "path": "billing/store.py",
+      "symbol": "invoices_for",
+      "marker": "if sort not in ALLOWED_SORT"
+    },
+    {
+      "key": "parameterized-update",
+      "path": "billing/store.py",
+      "symbol": "mark_paid",
+      "marker": "WHERE id = %s\", (invoice_id,)"
+    },
+    {
+      "key": "documented-missing-file",
+      "path": "billing/charges.py",
+      "symbol": "load_rates",
+      "marker": "except FileNotFoundError:"
+    }
+  ]
+}

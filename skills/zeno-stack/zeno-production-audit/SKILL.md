@@ -5,9 +5,10 @@ description: >
   payments/webhooks, operations, and UX risk from repo state, CI, and (with permission) a
   deployed URL, without sending source or customer data to an external scanning service.
   Produces a ship/block score with named blockers and next actions. Use for "is this
-  ready to ship" questions, pre-launch reviews, and post-merge risk passes. Trigger on:
-  "is this production-ready", "what would break in prod", "audit this repo", "ready to
-  ship", "pre-launch review", "post-merge risk check", "what did we miss before launch".
+  ready to ship" questions, pre-launch reviews, and post-merge risk passes; a broad
+  repository review is zeno-codebase-audit. Trigger on: "is this production-ready", "what
+  would break in prod", "ready to ship", "pre-launch review", "post-merge risk check", "what
+  did we miss before launch".
 ---
 
 # Production Audit
@@ -20,8 +21,8 @@ unpinned external scanner.
 
 ## When to use
 
-- "Is this production-ready", "what would break in prod", "audit this repo", "ready to
-  ship?"
+- "Is this production-ready", "what would break in prod", "ready to ship?" A general
+  "audit this repo" is `zeno-codebase-audit`, whose readiness mode hands the verdict here.
 - A feature just merged and needs a pre-deploy or post-merge risk pass.
 - A public launch, demo, customer rollout, or investor walkthrough is imminent.
 - CI is green but the ask is for production risk, not test status.
