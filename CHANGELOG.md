@@ -4,6 +4,15 @@ All notable changes to Zenodotus, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This repository starts from a single squashed commit,
 so earlier history is not listed.
 
+## 2026-12-03
+
+### Added
+- Full documentation in `docs/`: a user guide (install, the loop, routing, reviews and audits, guardrails,
+  Codex, troubleshooting), a technical guide (architecture, installers, hook contracts, Codex generator,
+  data formats, quality and CI, security model) and a reference of every skill, agent, command and hook
+  generated from the source by `tools/docs/build_reference.py`. `tools/test_docs.py` fails when the
+  reference is stale or a link breaks.
+
 ## 2026-12-02
 
 ### Changed
