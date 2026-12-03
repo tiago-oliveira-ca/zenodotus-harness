@@ -54,6 +54,15 @@ so earlier history is not listed.
   NOT RUN, writes a report and a validated `findings.json`, and compares runs by stable finding id.
   `zeno-production-audit` keeps the ship-or-block verdict and gives up the generic "audit this repo" trigger.
   `tools/audit_fixture` is a seeded repository with an answer key and a grader for checking the audit.
+- The Codex installer adds the zeno compaction rubric as `compact_prompt` in `config.toml` (one marked block,
+  backed up first) when you have not set a prompt. Codex ignores it with providers that compact remotely,
+  including OpenAI's (read from the 0.172.0 source).
+- `zeno/references/arbitration.md` covers competing implementations: the current implementation is always a
+  candidate, rejection criteria apply whatever the score, scores are advisory, and missing evidence blocks.
+- Go standards beyond architecture: `references/concurrency.md` (goroutine ownership, bounded fan-out,
+  context, shutdown, races) and `references/production.md` (gates with real states, tests, security,
+  dependencies, performance, operations), with version notes, examples vetted by the test suite, and ten
+  evals with expectations. The architecture checklist applies only where those layers exist.
 - `tools/compaction_bench/bench.py`: a manual retention benchmark that plants twelve critical facts
   in a Claude Code session, compacts it and scores what comes back, with or without the PreCompact
   hook. First runs (Haiku, two each): with the hook 24/24 facts kept; without it 20/24 (one run lost

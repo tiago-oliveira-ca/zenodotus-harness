@@ -322,6 +322,9 @@ else
   echo "  · hooks/codex/*.sh not present yet — skipping hook registration (see STORY-codex-hooks-port; not guessed)"
 fi
 
+# --- Compaction prompt: one marked block in config.toml, only when the user has not set one ---
+"$PY" "$SRC/tools/codex/compact_prompt.py" "$DEST/config.toml" "$STAMP"
+
 # --- Assert managed surface counts; foreign directories are deliberately excluded ---
 count_dirs() { find "$1" -maxdepth 1 -mindepth 1 -type d ! -name '.*' | wc -l | tr -d ' '; }
 sk=$(wc -l < "$MANAGED_SKILLS" | tr -d ' ')

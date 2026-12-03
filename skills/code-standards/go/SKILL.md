@@ -1,19 +1,18 @@
 ---
 name: go
 description: >
-  Deep-dive Go (1.21+) standard for DDD, Clean Architecture, SOLID, and Clean Code —
-  bounded-context-first layout, aggregates with unexported fields, value objects and the
-  zero-value trap, consumer-side interfaces, the transaction/Unit-of-Work problem with
-  context.Context, CQRS, the transactional outbox, and when Clean Architecture is NOT worth it.
-  Trigger on: "Go DDD", "clean architecture in Go", "hexagonal Go", "Go aggregate", "Go
-  repository interface", "CQRS in Go", "outbox pattern Go", "internal package structure", "Go
-  error wrapping", "Go project layout", "is this idiomatic Go", or any Go service-design task —
-  even without "DDD" when modeling a domain with real invariants in Go.
+  Go (1.21+) engineering standard: bounded-context-first layout, aggregates, consumer-side
+  interfaces, transactions with context.Context, CQRS and outbox, when Clean Architecture is NOT
+  worth it; plus concurrency and shutdown, testing gates, security, performance and operations.
+  Trigger on: "Go", "golang", "Go DDD", "clean architecture in Go", "hexagonal Go", "Go aggregate",
+  "Go repository interface", "Go project layout", "Go error wrapping", "is this idiomatic Go",
+  "goroutine leak", "data race", "Go concurrency", "errgroup", "graceful shutdown in Go",
+  "go test -race", "govulncheck", "Go benchmark", "pprof", or any Go code or review task.
 ---
 
 # Go Developer — DDD, Clean Architecture & Design Patterns
 
-Scope: idiomatic Go 1.21+. Where the classical OO formulation of a principle conflicts with
+Scope: idiomatic Go 1.21+; the `go` line in `go.mod` decides which features a project may use. Where the classical OO formulation of a principle conflicts with
 Go idiom, **the Go idiom wins** — but say why, so the user can disagree deliberately rather
 than inherit a rule silently.
 
@@ -46,7 +45,9 @@ change? → Does a known pattern actually fit, or would it be ceremony?
 | Domain layer, project layout, where interfaces live, application layer, the transaction problem | This file |
 | Infrastructure adapters, presentation/handlers, composition root, and **when NOT to do any of this** | `references/layers-and-pragmatism.md` |
 | SOLID in Go, Clean Code specifics, design-pattern translations, testing strategy | `references/patterns-and-testing.md` |
-| Review checklist | End of this file (also in `references/patterns-and-testing.md`) |
+| Goroutines, channels, mutexes, `context`, shutdown, races and deadlocks | `references/concurrency.md` |
+| Quality gates, tests, security, dependencies, performance, operations, CI | `references/production.md` |
+| Review checklist | End of this file |
 
 ## Project layout: slice by bounded context first, layer second
 
@@ -401,8 +402,7 @@ translation at the boundary, persistence records vs. domain types), the presenta
 the composition root, domain events + the transactional outbox, and — importantly — the
 section on when the full stack is *not* worth building. Read
 `references/patterns-and-testing.md` for SOLID-in-Go, Clean Code specifics, the design-pattern
-translation table, and testing strategy. The review checklist from that file is reproduced
-below so it's always in hand.
+translation table, and testing strategy. The review checklist is at the end of this file.
 
 ## Documentation & doc comments (godoc)
 
@@ -434,8 +434,16 @@ Cross-cutting doc discipline (drift, when to update, generators): see `documenti
 | Returning aggregates from use cases to handlers | Return DTOs |
 | Repository opening its own transaction internally | The use case owns the transaction boundary |
 | Full aggregate → repository → mapper stack for reads | CQRS: query → SQL → view model, skipping the domain model |
+| `go func()` with no owner, stop condition or error path | Bounded, waited-for work (`references/concurrency.md`) |
+| `context.Background()` inside request handling | Derive from the caller's context |
+| `http.Server` or `http.Client` without timeouts | `references/production.md` §3 |
+| "The race detector passed, so it is safe" | It covers executed paths only |
+| Claiming a gate passed without running it | PASS, FAIL, NOT RUN, BLOCKED or NOT APPLICABLE |
 
 ## Pre-flight checklist — run before delivering any Go code
+
+Apply the Domain, Application, Infrastructure and Presentation blocks only where the service has those layers;
+a CLI or small tool without them runs General and Runtime.
 
 **Domain**
 - [ ] Domain package imports nothing outside stdlib (verified in CI, not just by eye)
@@ -446,6 +454,7 @@ Cross-cutting doc discipline (drift, when to update, generators): see `documenti
 - [ ] Other aggregates referenced by ID, never by pointer
 - [ ] Domain errors are sentinels or typed; never `panic` for business rules
 - [ ] No goroutines/channels/mutexes inside the domain
+- [ ] Every aggregate error path has its own test
 
 **Application**
 - [ ] `context.Context` is the first parameter everywhere
@@ -454,6 +463,8 @@ Cross-cutting doc discipline (drift, when to update, generators): see `documenti
 - [ ] No business `if`s in the use case — rules live on the aggregate
 - [ ] Ports are 1–3 methods (ISP)
 - [ ] Reads bypass the domain model (CQRS)
+- [ ] All wiring lives in the composition root
+- [ ] Every use case has a unit test with faked ports
 
 **Infrastructure**
 - [ ] Driver errors translated to domain errors at the boundary
@@ -466,9 +477,14 @@ Cross-cutting doc discipline (drift, when to update, generators): see `documenti
 - [ ] Presentation DTOs kept separate from application commands
 
 **General**
-- [ ] All wiring lives in the composition root; no globals, no working `init()`
+- [ ] No mutable globals, no working `init()`
 - [ ] Errors wrapped with `%w`; checked with `errors.Is`/`errors.As`
-- [ ] Every use case has a unit test with faked ports
-- [ ] Every aggregate error path has its own test
 - [ ] The amount of architecture here is actually justified by the domain's complexity —
       re-check against the pragmatism section if this feels like a CRUD service in a costume
+
+**Runtime**
+- [ ] Every goroutine has an owner, a stop condition, a waiter and an error path; fan-out is bounded
+- [ ] Network and database calls have deadlines; servers and clients have timeouts
+- [ ] Input size is bounded; SQL, commands and file paths from input are safe
+- [ ] No API newer than the `go` line in `go.mod`; no new dependency without a reason
+- [ ] Gates reported with their real state; no performance claim without a measurement
