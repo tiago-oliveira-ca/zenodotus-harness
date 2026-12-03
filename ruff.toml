@@ -2,6 +2,7 @@
 # named in .github/workflows/ci.yml; bump both together.
 target-version = "py38"   # hooks, installers and skill scripts must run on Python 3.8+
 include = ["*.py"]        # Markdown code examples in skills are not formatted
+extend-exclude = ["tools/audit_fixture/repo"]  # seeded defects for the audit evaluation
 
 [lint]
 select = ["E4", "E7", "E9", "F", "I", "B"]

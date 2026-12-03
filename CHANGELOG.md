@@ -49,6 +49,11 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- `zeno-stack/zeno-codebase-audit`: read-only audits of a repository, component or pull request, plus
+  regression and remediation audits. It resolves which library standards apply, marks unexecuted checks
+  NOT RUN, writes a report and a validated `findings.json`, and compares runs by stable finding id.
+  `zeno-production-audit` keeps the ship-or-block verdict and gives up the generic "audit this repo" trigger.
+  `tools/audit_fixture` is a seeded repository with an answer key and a grader for checking the audit.
 - The Codex installer adds the zeno compaction rubric as `compact_prompt` in `config.toml` (one marked block,
   backed up first) when you have not set a prompt. Codex ignores it with providers that compact remotely,
   including OpenAI's (read from the 0.172.0 source).

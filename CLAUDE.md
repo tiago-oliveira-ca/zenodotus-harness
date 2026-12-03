@@ -100,6 +100,7 @@ closer-matching name.
 | Execution tripwires (new service/DB/broker, destructive migration, breaking API change, conflicting sources of truth) | `zeno-stack/zeno-implementation-guardrails` (decisions → `zeno-council`) |
 | Context compaction and session handoff (what to keep, compress, drop; Task-State summary) | `zeno-stack/zeno-context-compaction` |
 | CI/CD pipelines | `github-circleci-standards` (CircleCI — the house CI standard) · `zeno-stack/zeno-deployment-patterns` (GitHub Actions mechanics, plus strategy/rollback/readiness on any platform) |
+| Codebase audit (whole repo, component, PR, regression, remediation; read-only) | `zeno-stack/zeno-codebase-audit` (routes each dimension to its owner; readiness verdict → `zeno-production-audit`) |
 | Production readiness | `zeno-stack/zeno-production-audit` (the pre-launch *judgement* — is this ready?) · `zeno-stack/zeno-deployment-patterns` (the *mechanics* — health checks, rollback strategy, deploy topology) · `documentation/operations-standards` (the *documents* — runbook, go-live checklist, postmortem) |
 | Design tokens | `zeno-stack/zeno-design-system` (token architecture) · `documentation/developer-handoff-standards` (handoff packaging) · `zeno-stack/zeno-frontend-design` (visual direction) · `code-standards/typescript-code-standards/ui-style` (this house's Angular SCSS `--mac-*` values) |
 | Architecture staging (which style, when) | `software-architecture-progression` |
