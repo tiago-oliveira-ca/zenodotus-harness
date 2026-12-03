@@ -47,13 +47,13 @@ def split_description(text):
 
 def skills_page():
     rows = []
-    for path in sorted((ROOT / "skills").rglob("SKILL.md")):
+    for path in (ROOT / "skills").rglob("SKILL.md"):
         meta = frontmatter(path)
         rel = path.parent.relative_to(ROOT / "skills").as_posix()
         what, triggers = split_description(meta.get("description", ""))
         rows.append((rel, meta.get("name", rel), what, triggers))
     groups = {}
-    for rel, name, what, triggers in rows:
+    for rel, name, what, triggers in sorted(rows):
         groups.setdefault(rel.split("/")[0], []).append((rel, name, what, triggers))
     out = [
         HEADER,
