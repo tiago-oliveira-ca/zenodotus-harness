@@ -86,7 +86,7 @@ separate specialist-selection step, since the guidance and the skill are the sam
 
 ## graphify
 
-Same as the Claude Code target: any input to knowledge graph. When invoked, use the installed
+Same as the Claude Code target: local code-impact graphs. When invoked, use the installed
 `graphify` skill before doing anything else; `zeno` consults it (when a `graphify-out/` graph
 exists) for impact/blast-radius analysis, read-only, never a required build step.
 

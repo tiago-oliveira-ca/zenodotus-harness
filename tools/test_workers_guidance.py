@@ -74,6 +74,23 @@ class OutboxTests(unittest.TestCase):
                 self.assertRegex(body, r"(?i)outbox[^#]{0,400}at-least-once")
                 self.assertRegex(text(path), r"claimed_by")
 
+    def test_outcome_updates_fence_each_claim_generation(self):
+        for path in (RABBIT, PIKA):
+            with self.subTest(path=path.name):
+                body = text(path)
+                relay = (
+                    body[body.index("def relay_once(") :]
+                    if path == PIKA
+                    else body[body.index("function relay_once(") :]
+                )
+                self.assertIn("RETURNING id, event_type, payload, attempts", relay)
+                for outcome in ("SET last_error", "SET status = 'PUBLISHED'"):
+                    statement = relay[relay.index(outcome) :].split("db.execute(", 1)[0]
+                    self.assertIn("claimed_by = :me", statement)
+                    self.assertIn("attempts = :claim_attempt", statement)
+                    self.assertIn("status = 'PENDING'", statement)
+                    self.assertIn("claim_attempt=row.attempts", statement)
+
     def test_one_outbox_schema(self):
         self.assertNotIn("published=False", text(PATTERNS))
         self.assertNotIn("datetime.utcnow()", text(PATTERNS))

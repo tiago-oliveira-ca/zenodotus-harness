@@ -23,7 +23,7 @@ Slash commands for Claude Code (`/name`). On Codex they are folded into skills; 
 | `/refactor-clean` | — | Safely identify and remove dead code with verification after each change. |
 | `/resume-session` | — | Load the most recent session file from ~/.claude/session-data/ and resume work with full context from where the last session ended. |
 | `/save-session` | — | Save current session state to a dated file in ~/.claude/session-data/ so work can be resumed in a future session with full context. |
-| `/security-scan` | — | Security scan — harness config (AgentShield) or application code (zeno-security-reviewer), depending on target. |
+| `/security-scan` | — | Security review — harness config (Zenodotus scanner) or application code (zeno-security-reviewer), depending on target. |
 | `/sessions` | — | List, load, and alias saved session files in ~/.claude/session-data/ — the companion to /save-session and /resume-session. |
 | `/skill-evals` | — | Run a skill's evals.json suite — each eval prompt in a fresh subagent, graded PASS/FAIL against its expectations with evidence. |
 | `/test-coverage` | — | Analyze coverage, identify gaps, and generate missing tests toward the target threshold. |

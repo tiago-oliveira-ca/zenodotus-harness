@@ -556,19 +556,31 @@ function relay_once(worker_id):
                         "WHERE id IN (SELECT id FROM outbox WHERE status = 'PENDING' "
                         "  AND (claimed_at IS NULL OR claimed_at < now() - interval '5 minutes') "
                         "  ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED) "
-                        "RETURNING id, event_type, payload", me=worker_id)
+                        "RETURNING id, event_type, payload, attempts", me=worker_id)
     for row in rows:
         try:
             publish(exchange="orders.events", routing_key="orders." + lower(row.event_type),
                     body=bytes(json(row.payload)), mandatory=true,
                     properties={delivery_mode: persistent, message_id: row.id})   # returns after confirm
         catch (NackError, UnroutableError) as exc:
-            db.execute("UPDATE outbox SET last_error = :e WHERE id = :id", e=exc, id=row.id)
+            result = db.execute("UPDATE outbox SET last_error = :e WHERE id = :id AND claimed_by = :me "
+                       "AND attempts = :claim_attempt AND status = 'PENDING'",
+                       e=exc, id=row.id, me=worker_id, claim_attempt=row.attempts)
+            if result.rowcount == 0: log.warning("outbox claim lost", id=row.id)
             continue                # stays PENDING; reclaimed after the stale window
         with db.transaction():
-            db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me",
-                       id=row.id, me=worker_id)
+            result = db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me "
+                       "AND attempts = :claim_attempt AND status = 'PENDING'",
+                       id=row.id, me=worker_id, claim_attempt=row.attempts)
+            if result.rowcount == 0: log.warning("outbox claim lost", id=row.id)
 ```
+
+The incremented `attempts` value is the claim generation: fence both outcomes with it, the
+worker ID, and pending status. A zero-row update means the claim was lost or the row is already
+terminal; record that outcome rather than overwriting it. Fencing database updates cannot prevent
+a stale worker publishing, so consumers still need idempotency. Do not reset `attempts` while old
+workers might run. Alert on repeatedly expired claims: a crash before the failure handler does
+not itself transition a row to FAILED.
 
 ### Saga Pattern (Distributed Transactions)
 
