@@ -49,6 +49,9 @@ so earlier history is not listed.
   reconnect, and pika's one-connection-per-thread rule is stated (Python Workers audit P1s).
 
 ### Added
+- The Codex installer adds the zeno compaction rubric as `compact_prompt` in `config.toml` (one marked block,
+  backed up first) when you have not set a prompt. Codex ignores it with providers that compact remotely,
+  including OpenAI's (read from the 0.172.0 source).
 - `zeno/references/arbitration.md` covers competing implementations: the current implementation is always a
   candidate, rejection criteria apply whatever the score, scores are advisory, and missing evidence blocks.
 - Go standards beyond architecture: `references/concurrency.md` (goroutine ownership, bounded fan-out,
