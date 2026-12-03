@@ -7,12 +7,15 @@ so earlier history is not listed.
 ## 2026-12-02
 
 ### Changed
+- Replaced the external graph engine with a Zeno-owned, local code-impact graph tool; legacy graph files remain read-only and multimodal and export features are retired.
 - The `zeno` skill opens with a Core section holding every gate's binding rules in about 1,300
   tokens, so they survive compaction (Claude Code re-injects only the first 5,000 tokens of a skill).
   Against a copy cut to that size, the zeno evals pass 29 of 31 expectations, and the one rule the
   Core lacked (return to Scope when Tasks stop moving toward the approved behaviour) is now in it.
 
 ### Fixed
+- Replaced the third-party harness security scanner workflow with a Zenodotus-owned, bounded local scanner and documented its coverage limits.
+- RabbitMQ outbox examples fence success and error updates by claim generation, worker, and pending status; lost claims are logged and crash retry limits are clarified.
 - Worker guidance: FastAPI recommends bounded, time-boxed fan-out, one session per concurrent task and a
   durable-job path; Airflow sets `execution_timeout`, timezone-aware start dates, overlap control and an
   idempotent interval write; the Facade charge carries an idempotency key; the process-pool example has

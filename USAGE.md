@@ -173,13 +173,13 @@ The Review gate always checks documentation. Doc-worthy changes receive the appl
 ## 6. Impact analysis (graph-assisted)
 
 Before changing a shared/public symbol, the loop asks "who calls this / what's the blast radius?" —
-using a **cheapest-first ladder**: `graphify query`/`path` *if a `graphify-out/` graph already
+using a **cheapest-first ladder**: the owned `graphify` impact command *if a `graphify-out/` graph already
 exists* → `docs/CODEMAPS/` → structural grep. It's **graph-assisted, never graph-required**; with no
 graph it falls back to grep and costs nothing. See `skills/zeno/references/impact-analysis.md`.
 
-- **`/graphify`** — build a queryable knowledge graph from code/docs/PDFs/etc. It installs the `graphifyy`
-  engine on first use, pinned to a reviewed version (via `uv`, else `pip`; if pip refuses an externally managed
-  Python, install `uv` or `pipx`). Then `graphify query "who calls X"`.
+- **`/graphify`** — use the Zeno-owned local code-impact graph engine. Python static imports are
+  supported; legacy `graphify-out/graph.json` files can be queried read-only. Other languages and
+  dynamic calls require direct source review. Existing graphs are never overwritten automatically.
 - **`/update-codemaps`** — token-lean architecture maps to `docs/CODEMAPS/`.
 
 ---
@@ -259,7 +259,6 @@ Then restart Claude Code or Codex. Required: `bash` (Git for Windows on Windows)
 - **Node/npm** — for `npx`-based skills (`ploc`, `madge`, some reviewers).
 - **Python for the hooks** — the SessionStart hook falls back to a static payload without it; the cost tracker
   does nothing without it.
-- **`graphifyy`** — only if you want `/graphify` graph features.
 - **Plugins/MCP** (context7, semgrep, playwright, obsidian…) are **not** in the repo — reinstall via
   the marketplace and set their `env` vars if you want them.
 
@@ -276,7 +275,7 @@ Then restart Claude Code or Codex. Required: `bash` (Git for Windows on Windows)
 | `install.ps1` says Git Bash not found | Install Git for Windows, reopen PowerShell. `System32\bash.exe` is the WSL launcher and is skipped on purpose |
 | `bad interpreter` or `\r` errors on Windows | A Windows checkout converted line endings. Re-clone, or `git add --renormalize .` (`.gitattributes` forces LF) |
 | Codex hook does not fire | Codex asks once to trust a new hook; approve it inside Codex |
-| `/graphify` fails | Install `uv` or `pipx` and retry; the skill installs a pinned `graphifyy` and will not touch the system Python |
+| `/graphify` fails | Check the owned engine error and its POSIX traversal, input-size, source-language, and graph-format limits |
 | A `zeno-stack` leaf's external tool is missing | Install Node (`npx`) or the named CLI; these aren't bundled |
 | CLAUDE.md or AGENTS.md got overwritten | The installers saved `CLAUDE.md.bak-<timestamp>` in `~/.claude`, `AGENTS.md.bak-<timestamp>` in `~/.codex` |
 | Counts look wrong | `ls ~/.claude/skills \| wc -l` and reconcile the `CLAUDE.md` inventory table |

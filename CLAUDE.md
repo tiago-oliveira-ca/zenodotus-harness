@@ -8,8 +8,8 @@
 This file is the **single arbitration document** for the harness. The skill/agent/command
 library is one hand-owned system, **Zenodotus**: source of truth at
 `<path-to-your-clone>`, installed into `~/.claude` (`./install.sh`, copy-only; `--target all` also installs the Codex target; `install.ps1` on Windows).
-Every skill, agent, and command is original zeno-owned content; the one external dependency is
-`graphify`'s `graphifyy` PyPI engine, installed at runtime. When two components could handle the same
+Every skill, agent, and command is original zeno-owned content. The code-impact graph engine is Zenodotus-owned and does not download a runtime package.
+Other external integrations are still under review. When two components could handle the same
 request, the rules here decide — not recency, not description-match strength, not which skill "feels"
 closer.
 
@@ -160,7 +160,7 @@ the current conversation vs the `code-simplifier` agent for larger standalone pa
 
 ## graphify
 
-`~/.claude/skills/graphify/SKILL.md` — any input to knowledge graph. When the user types
+`~/.claude/skills/graphify/SKILL.md` — local code-impact graphs. When the user types
 `/graphify`, use the installed graphify skill before doing anything else. The zeno loop consults
 `graphify` (when a `graphify-out/` graph exists) and `/update-codemaps` for impact/blast-radius
 analysis at Scope and Execution — **read-only queries, never a required build step**; with no

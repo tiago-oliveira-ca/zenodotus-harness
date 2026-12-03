@@ -510,7 +510,7 @@ CREATE TABLE outbox (
     status        text NOT NULL DEFAULT 'PENDING',   -- PENDING | PUBLISHED | FAILED
     claimed_by    text,
     claimed_at    timestamptz,
-    attempts      int  NOT NULL DEFAULT 0,
+    attempts      bigint NOT NULL DEFAULT 0,
     last_error    text,
     created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -529,7 +529,7 @@ with db.transaction():
 
 # ✅ Correct: relay — claim (short txn) → publish with confirms → mark (short txn)
 channel.confirm_delivery()   # once, at channel setup
-MAX_ATTEMPTS = 10           # then status FAILED + alert
+MAX_ATTEMPTS = 10           # handled broker failure at/after this attempt: FAILED + alert
 
 def relay_once(worker_id: str, stale_after: str = '5 minutes') -> None:
     with db.transaction():   # 1. claim; commits before any network I/O
@@ -538,7 +538,7 @@ def relay_once(worker_id: str, stale_after: str = '5 minutes') -> None:
             "WHERE id IN (SELECT id FROM outbox "
             "  WHERE status = 'PENDING' AND (claimed_at IS NULL OR claimed_at < now() - CAST(:stale AS interval)) "
             "  ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED) "
-            "RETURNING id, event_type, payload",
+            "RETURNING id, event_type, payload, attempts",
             me=worker_id, stale=stale_after)
     for row in rows:         # 2. publish; each call returns only after the broker's confirm
         try:
@@ -549,18 +549,32 @@ def relay_once(worker_id: str, stale_after: str = '5 minutes') -> None:
             )
         except (pika.exceptions.NackError, pika.exceptions.UnroutableError) as exc:
             with db.transaction():   # give up after MAX_ATTEMPTS; FAILED rows are alerted on
-                db.execute("UPDATE outbox SET last_error = :e, "
+                result = db.execute("UPDATE outbox SET last_error = :e, "
                            "status = CASE WHEN attempts >= :max THEN 'FAILED' ELSE status END "
-                           "WHERE id = :id", e=str(exc), max=MAX_ATTEMPTS, id=row.id)
+                           "WHERE id = :id AND claimed_by = :me AND attempts = :claim_attempt "
+                           "AND status = 'PENDING'", e=str(exc), max=MAX_ATTEMPTS,
+                           id=row.id, me=worker_id, claim_attempt=row.attempts)
+                if result.rowcount == 0:
+                    log.warning("outbox claim lost", id=str(row.id))
             continue         # still PENDING below the limit; reclaimed after `stale_after`
         with db.transaction():   # 3. mark only this worker's confirmed row
-            db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me",
-                       id=row.id, me=worker_id)
+            result = db.execute("UPDATE outbox SET status = 'PUBLISHED' WHERE id = :id AND claimed_by = :me "
+                       "AND attempts = :claim_attempt AND status = 'PENDING'",
+                       id=row.id, me=worker_id, claim_attempt=row.attempts)
+            if result.rowcount == 0:
+                log.warning("outbox claim lost", id=str(row.id))
 ```
+
+Each claim increments `attempts`, which acts as its generation; both outcome updates also require
+the worker ID and pending status. Treat a zero-row update as a lost claim or terminal row and
+record it. Never reset `attempts` while older workers may still run. Fencing updates cannot stop a
+stale worker from publishing; consumers must still deduplicate.
 
 A crash between steps 2 and 3 republishes the row after `stale_after`; consumers drop the
 duplicate by `message_id`. Ordering is best effort per relay; consumers that need order check the
-aggregate version. `FAILED` rows (after `MAX_ATTEMPTS`) need an alert and a human.
+aggregate version. `FAILED` rows need an alert and a human. Repeated crashes can leave a row
+PENDING beyond `MAX_ATTEMPTS`: monitor expired claims and implement a concurrency-safe recovery
+policy if bounded crash retries are required; the caught-error limit alone does not enforce one.
 
 ---
 

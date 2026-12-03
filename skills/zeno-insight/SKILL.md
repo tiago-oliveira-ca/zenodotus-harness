@@ -34,7 +34,7 @@ whichever of the two the current harness has — never send Codex to a registry 
    facts and assumptions) are the architecture backlog. Do not restate its phases or re-ask its
    questions; steps 2 and 5 below pick up where it leaves off.
 1. **Explore the context first.** In an existing repo, read the relevant code and learn its patterns
-   before proposing anything — prefer codemaps / `graphify query` to map the affected area over blind
+   before proposing anything — prefer codemaps / the `graphify` impact command to map the affected area over blind
    file-reading when they're available (`zeno/references/impact-analysis.md`). Never design in a
    vacuum when a codebase exists.
 2. **Open a provisional card, then ask the current frontier one round at a time — and persist it.**

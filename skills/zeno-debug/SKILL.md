@@ -31,7 +31,7 @@ fix it — you're guessing.
   means something moved — find it (`git log`, `git diff`).
 - **Trace the data flow backward.** Start at the symptom and walk *upstream* to where the bad
   value/state originates. The fix belongs at the origin, not the symptom. When a graph exists, use
-  `graphify path`/`query` to trace callers/dependencies instead of manual grep
+  the `graphify` impact command to trace callers/dependencies instead of manual grep
   (`zeno/references/impact-analysis.md`).
 
 ## Phase 2 — Pattern analysis

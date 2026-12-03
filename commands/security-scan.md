@@ -1,5 +1,5 @@
 ---
-description: Security scan — harness config (AgentShield) or application code (zeno-security-reviewer), depending on target.
+description: Security review — harness config (Zenodotus scanner) or application code (zeno-security-reviewer), depending on target.
 ---
 
 # Security Scan Command
@@ -9,7 +9,7 @@ applies rather than treating them as one scan:
 
 | Target | Owner |
 |---|---|
-| The Claude Code harness config itself (`CLAUDE.md`, `settings.json`, `mcp.json`, `hooks/`, `agents/*.md`) | `zeno-stack/zeno-security-scan` skill, via the AgentShield CLI |
+| The Claude Code harness config itself (`CLAUDE.md`, `settings.json`, `mcp.json`, `hooks/`, `agents/*.md`) | `zeno-stack/zeno-security-scan` skill and its owned local scanner |
 | Application code (endpoints, auth, DB queries, dependencies) | `zeno-security-reviewer` agent |
 
 ## Usage
@@ -25,14 +25,10 @@ applies rather than treating them as one scan:
 
 ## Harness-config target
 
-Delegates entirely to `zeno-stack/zeno-security-scan` — load that skill and follow it. In short:
-run the AgentShield CLI (`npx ecc-agentshield@1.6.0 scan --path <path> --format text`, or `npm run scan`
-from a local AgentShield checkout for development), then turn findings into a prioritized
-remediation plan, separating active runtime findings (hardcoded secrets, broad tool grants,
-executable hooks, MCP servers with shell/filesystem/unpinned-`npx` access, agent prompts with no
-untrusted-input defenses) from lower-confidence inventory (docs examples, template files, optional
-project-local settings). Do not invent findings — the scanner's output is the source of truth;
-scanner facts and follow-up judgment stay clearly separated in the report.
+Delegates to `zeno-stack/zeno-security-scan`: run its owned read-only scanner, then perform the
+manual checks required by that skill. Report supported coverage and gaps, scan errors, prioritized
+findings, and concrete evidence without exposing secrets. Do not claim scanner results constitute
+a complete security assessment or assign an unsupported security score.
 
 ## Application-code target
 
@@ -48,14 +44,13 @@ Whichever target ran, report:
 
 1. Target (harness config or application code) and why it was selected.
 2. Findings grouped by severity, with file path and concrete remediation for each.
-3. For the harness target: a security grade/score and counts by severity + runtime confidence,
-   per `zeno-security-scan`'s own report format.
+3. For the harness target: scanner status, coverage, manual review, findings and limitations.
 4. For the app target: the `zeno-security-reviewer` agent's standard findings report.
 5. A remediation order across both if both were run.
 
 ## Related
 
-- Skill: `zeno-stack/zeno-security-scan` (harness config, AgentShield).
+- Skill: `zeno-stack/zeno-security-scan` (harness configuration and owned scanner).
 - Agent: `zeno-security-reviewer` (application code).
 - These are distinct because the surfaces are distinct — see `zeno-stack/zeno-security-scan`'s own
   frontmatter for why it doesn't try to cover application code too.

@@ -11,9 +11,8 @@ lose nothing.
 ## Tool ladder (cheapest-first, always available)
 
 1. **`graphify-out/graph.json` exists** → query the graph (read-only, ~10× cheaper than re-grepping):
-   - `graphify query "who calls X / what depends on X"` — callers and dependents.
-   - `graphify path "X" "Y"` — how two symbols connect; trace a data path.
-   - The `graphify` skill's fast path already answers NL codebase questions from the graph without a rebuild.
+   - Use the owned `graphify` skill impact command with an exact node ID or label.
+   - Treat undirected, inferred, or stale graph relationships as advisory; confirm in source.
    - A graph not built in this session (committed with the repo, or older than recent changes) is
      advisory: before relying on it for a shared or public symbol, confirm its callers with grep
      (step 3). A cloned repo can ship a graph that hides callers, and a stale one simply misses them.
@@ -43,8 +42,8 @@ the RED/GREEN cycle for fast feedback. This is about *ordering*, not *coverage*:
   inferred or ambiguous, **widen the net** — impact analysis narrows *where to look first*, it doesn't
   prove completeness.
 - A `graphify-out/` graph or a codemap can **lag the code**. Treat the answer as a starting map; the
-  Review-gate full suite is the backstop. `graphify --update` / `--watch` refresh a graph if you want,
-  but the loop never mandates it.
+  Review-gate full suite is the backstop. Create a new owned graph when appropriate; never overwrite
+  a legacy graph automatically.
 
 ## When to skip it
 
