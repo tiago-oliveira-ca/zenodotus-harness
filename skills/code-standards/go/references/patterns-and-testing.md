@@ -140,38 +140,4 @@ because a name from this table sounds relevant.
 
 ## 5. Review checklist
 
-**Domain**
-- [ ] Domain package imports nothing outside stdlib (verified in CI, not just by eye)
-- [ ] No struct tags (`db:`, `json:`) on domain types
-- [ ] Aggregate fields unexported; no setters
-- [ ] All invariants enforced in constructors and command methods
-- [ ] Typed IDs, not raw strings/UUIDs
-- [ ] Other aggregates referenced by ID, never by pointer
-- [ ] Domain errors are sentinels or typed; never `panic` for business rules
-- [ ] No goroutines/channels/mutexes inside the domain
-
-**Application**
-- [ ] `context.Context` is the first parameter everywhere
-- [ ] Use case returns DTOs, not aggregates
-- [ ] Transaction boundary is owned by the use case, not the repository
-- [ ] No business `if`s in the use case — rules live on the aggregate
-- [ ] Ports are 1–3 methods (ISP)
-- [ ] Reads bypass the domain model (CQRS)
-
-**Infrastructure**
-- [ ] Driver errors translated to domain errors at the boundary
-- [ ] Persistence records + mappers used; records never escape their package
-- [ ] Repository interface is collection-like, not a query DSL
-
-**Presentation**
-- [ ] Handlers do decode → map → call → map → encode, and nothing more
-- [ ] One central domain-error → transport-status mapping function per transport
-- [ ] Presentation DTOs kept separate from application commands
-
-**General**
-- [ ] All wiring lives in the composition root; no globals, no working `init()`
-- [ ] Errors wrapped with `%w`; checked with `errors.Is`/`errors.As`
-- [ ] Every use case has a unit test with faked ports
-- [ ] Every aggregate error path has its own test
-- [ ] The amount of architecture here is actually justified by the domain's complexity —
-      re-check against the pragmatism section if this feels like a CRUD service in a costume
+Use the pre-flight checklist at the end of `SKILL.md`; it is the only copy.

@@ -112,7 +112,8 @@ If in doubt about whether a task is trivial: it isn't. Run the loop.
 
 ## Shared contracts — load when the trigger applies
 
-- Specialists dispute a claim or ownership: load `references/arbitration.md`. Existing lane owners
+- Specialists dispute a claim or ownership, or competing implementations must be judged: load
+  `references/arbitration.md`. Existing lane owners
   decide within their domains; unresolved material decisions return to the human.
 - Record closeout evidence or evaluate a gate: load `references/evidence-contract.md`. Distinguish
   pass, fail and blocked; preserve card Status and the four-gate order.

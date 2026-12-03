@@ -1,7 +1,7 @@
 # Arbitration — resolve the claim, preserve the boundary
 
-Load this reference when specialists disagree about the same claim, ownership is unclear, or a
-review finding would change the recommended action. Use the existing lane owners; arbitration
+Load this reference when specialists disagree about the same claim, ownership is unclear, a
+review finding would change the recommended action, or two or more implementations compete. Use the existing lane owners; arbitration
 adds a procedure, not an agent, permission grant, voting system or fifth gate.
 
 Concept inspiration: [Uncle Bob's separation of workflow and governance](https://robert-hoffmann.github.io/uncle-bob/deep-dives/workflow-governance.html); this contract is original Zeno guidance.
@@ -59,6 +59,42 @@ An uncontested routine finding can stay one line. Expand the envelope when there
 disagreement; do not create a separate conflict file or copy every agent transcript into a card.
 The caller supplies this common contract to specialists. On hosts where role guidance is folded
 into skills, load it inline; textual Advisor/Owner labels do not enforce tool permissions.
+
+## Competing implementations
+
+Use this when two or more implemented candidates (code or refactors) differ materially; naming and
+formatting differences do not qualify. Architecture options stay with `zeno-council` and the code-level
+approach before coding with `zeno-insight`; this covers implemented candidates. The loop above still
+applies to each disputed claim.
+
+1. **Fix the frame first:** problem, acceptance criteria, constraints, versions and any weights, before
+   reading the candidates. If they were already read, say so and derive the frame from the accepted
+   criteria. Doing nothing counts: keeping the current implementation is always a candidate.
+2. **Verify, do not trust:** run or read the code, and check platform and API claims against the
+   documentation for the version in use. Who or which model wrote it is not evidence.
+3. **Apply the rejection criteria.** A candidate with a confirmed, unresolved defect of these kinds is
+   rejected whatever its score: wrong results or data loss; injection, unauthorized access or
+   credential exposure; memory corruption or undefined behaviour; a data race or deadlock; a broken
+   transaction boundary; unbounded resource use; unsupported syntax or configuration; a failed
+   mandatory quality gate; an unaccepted compatibility break; fabricated evidence. A defect the current
+   implementation already has, that the candidate neither adds nor worsens and that lies outside the
+   accepted criteria, is recorded instead. A candidate with an UNKNOWN on a criterion that applies is
+   BLOCKED until it is checked, and the current implementation stays meanwhile; conditions may cover
+   only other items.
+4. **Compare what remains** on correctness, security, reliability, tests, performance evidence,
+   maintainability and operations. Numbers are optional and advisory, so that others can challenge the
+   judgement. Missing evidence is UNKNOWN, never a number. A score never decides, and neither does a
+   count of approvals. Decide on the evidenced difference in the accepted criteria. If none is material,
+   keep the current implementation, or take the smaller change if the current one fails the criteria.
+5. **Choose:** ACCEPT, ACCEPT WITH CONDITIONS, MERGE ELEMENTS, REQUEST REVISION, REJECT, BLOCKED or
+   ESCALATE. A merged or revised result is a new candidate and is checked again. If every candidate is
+   rejected: REQUEST REVISION or ESCALATE. These choose a candidate; they are not gate outcomes or card
+   Status. REJECT and ESCALATE are the dispositions above, BLOCKED leaves the gate `blocked`, and
+   ACCEPT still needs the Review gate.
+6. **Record** on the card: candidates, each criterion's result with evidence, the decisive reason, why
+   each other candidate lost, dissent, remaining risk, required validation and rollback.
+
+Several passes by one agent are not independent reviewers; say which the review was.
 
 ## Examples that distinguish the rule
 
