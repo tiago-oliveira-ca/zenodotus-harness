@@ -12,6 +12,8 @@ always-on loop, **Scope → Route → Execution → Review**, tracked in one fix
 **Where to go next:** [USAGE.md](USAGE.md) for day-to-day use · [CHANGELOG.md](CHANGELOG.md) for what changed ·
 [CONTRIBUTING.md](CONTRIBUTING.md) to change it · [SECURITY.md](SECURITY.md) to report a problem.
 
+Full documentation: [docs/README.md](docs/README.md) (user guide, technical guide, reference).
+
 ## Quick start
 
 ```sh
@@ -159,7 +161,7 @@ tools/codex/               Codex generator, fold map and tests
 tools/test_install.sh      end-to-end installer test (both targets, idempotence)
 tools/check_skills.py      skill frontmatter lint
 tools/github-settings.sh   applies the repository's GitHub settings and rulesets with `gh` (idempotent)
-docs/                      architecture and loop diagrams (PlantUML + SVG), proposals
+docs/                      user guide, technical guide, generated reference, diagrams (docs/README.md), proposals
 README.md  USAGE.md  CHANGELOG.md  CONTRIBUTING.md  SECURITY.md  CODE_OF_CONDUCT.md  LICENSE
 .github/                   CI, CodeQL, Dependabot, CODEOWNERS, issue and pull request templates
 ```
