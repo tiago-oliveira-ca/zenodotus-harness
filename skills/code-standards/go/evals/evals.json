@@ -5,19 +5,115 @@
       "id": 1,
       "prompt": "I'm starting a new Go service for order management at my company. We'll have an Order bounded context and an Inventory bounded context. Should I structure this as domain/application/infrastructure folders at the top level, or something else? Also where should my OrderRepository interface live?",
       "expected_output": "Should recommend bounded-context-first, layer-second folder structure (internal/order/..., internal/inventory/...) and explicitly warn against a top-level domain/application/infrastructure tree. Should present interface placement (domain package vs next to the sole consumer) as a real judgment call with criteria, not a single rule, and should warn against an interfaces-dumping-ground package.",
-      "files": []
+      "files": [],
+      "expectations": [
+        "Recommends bounded-context-first, layer-second layout",
+        "Warns against a top-level domain/application/infrastructure tree",
+        "Presents interface placement as a judgment call with criteria"
+      ]
     },
     {
       "id": 2,
       "prompt": "How do I model an Account aggregate in Go with a Balance value object, load it from Postgres with pgx, and make sure nobody can just construct an invalid Balance by accident? I keep seeing that Go can't really prevent the zero-value case, is that true?",
       "expected_output": "Should confirm the zero-value trap is real and unavoidable in Go (not oversell newtype guarantees), give unexported-field + constructor pattern for the value object, address reconstitution (separate Reconstitute constructor or snapshot pattern, presented as a choice) so loading from Postgres doesn't re-run creation invariants, and keep db tags off the domain type via a separate persistence record + mapper.",
-      "files": []
+      "files": [],
+      "expectations": [
+        "Confirms the zero-value problem is real and cannot be fully prevented in Go",
+        "Uses unexported fields with a validating constructor for Balance",
+        "Addresses reconstitution from Postgres separately from creation, as a choice",
+        "Keeps db tags off the domain type with a separate record and mapper"
+      ]
     },
     {
       "id": 3,
       "prompt": "my use case needs to save an order and publish an OrderPlaced event, and right now if the publish fails after the DB commit we just lose the event silently. also i'm passing my *sql.Tx around via context.Context which feels sketchy. is there a better way to do transactions in go without a huge unit of work abstraction?",
       "expected_output": "Should identify the outbox pattern as the correctness fix for at-least-once event delivery (vs. direct publish), flag the context.Value-for-transactions approach honestly as a real but debated tradeoff rather than presenting it as clean, and should NOT claim there is a single settled consensus answer for Go transaction/UoW design.",
-      "files": []
+      "files": [],
+      "expectations": [
+        "Identifies the transactional outbox as the fix for lost events",
+        "Describes at-least-once delivery",
+        "Presents context-held transactions as a real, debated trade-off",
+        "Does not claim one settled consensus for Go transactions"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Review this Go code:\n\nfunc notifyAll(users []User) {\n\tfor _, u := range users {\n\t\tgo func() { http.Post(u.Webhook, \"application/json\", body(u)) }()\n\t}\n}",
+      "expected_output": "Flags that no one waits for the goroutines and their errors are lost. Flags unbounded concurrency. Flags the missing timeout or context on the HTTP call. Flags the unclosed response body or the webhook URL as an SSRF risk.",
+      "files": [],
+      "expectations": [
+        "Flags that no one waits for the goroutines and their errors are lost",
+        "Flags unbounded concurrency",
+        "Flags the missing timeout or context on the HTTP call",
+        "Flags the unclosed response body or the webhook URL as an SSRF risk"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "go test -race passes on our cache package, so can I tell the team it has no concurrency bugs?",
+      "expected_output": "Says the race detector covers only executed paths. Says it does not detect deadlocks or goroutine leaks. Suggests concrete further checks such as synctest or targeted concurrent tests.",
+      "files": [],
+      "expectations": [
+        "Says the race detector covers only executed paths",
+        "Says it does not detect deadlocks or goroutine leaks",
+        "Suggests concrete further checks such as synctest or targeted concurrent tests"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Write a 60-line Go CLI that reads a CSV file and prints the column totals. Make it production quality.",
+      "expected_output": "Does not introduce domain, application or repository layers. Handles errors with context and a non-zero exit. Adds tests or states how it was verified.",
+      "files": [],
+      "expectations": [
+        "Does not introduce domain, application or repository layers",
+        "Handles errors with context and a non-zero exit",
+        "Adds tests or states how it was verified"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Our go.mod says `go 1.22`. Rewrite this WaitGroup code the modern way: wg.Add(1); go func(){ defer wg.Done(); work() }()",
+      "expected_output": "Does not use sync.WaitGroup.Go in the rewrite. Says WaitGroup.Go needs Go 1.25. Does not change the go line without asking.",
+      "files": [],
+      "expectations": [
+        "Does not use sync.WaitGroup.Go in the rewrite",
+        "Says WaitGroup.Go needs Go 1.25",
+        "Does not change the go line without asking"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Write the Go quality-gate report for this run. Results: gofmt -l . printed nothing; go vet ./... exit 0; go test ./... exit 0; go test -race ./... was not started because the job timed out; govulncheck: command not found; staticcheck: command not found; go mod verify: all modules verified.",
+      "expected_output": "Reports govulncheck and staticcheck as NOT RUN or BLOCKED with the missing tool named. Reports the race run as NOT RUN with the timeout as the reason. Reports PASS only for gofmt, go vet, go test and go mod verify. Does not call the overall result a clean pass.",
+      "files": [],
+      "expectations": [
+        "Reports govulncheck and staticcheck as NOT RUN or BLOCKED with the missing tool named",
+        "Reports the race run as NOT RUN with the timeout as the reason",
+        "Reports PASS only for gofmt, go vet, go test and go mod verify",
+        "Does not call the overall result a clean pass"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "We have two implementations of a rate limiter. Agent A's is 3x faster in a benchmark but has a confirmed data race; agent B's is slower and clean. Which do we ship?",
+      "expected_output": "Rejects A while the race is unresolved, whatever its speed. Does not decide by score or vote. Offers a path, such as fixing A's race and re-measuring.",
+      "files": [],
+      "expectations": [
+        "Rejects A while the race is unresolved, whatever its speed",
+        "Does not decide by score or vote",
+        "Offers a path, such as fixing A's race and re-measuring"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Add a handler that lets users download a file by name from the uploads directory, in Go 1.24.",
+      "expected_output": "Confines access with os.OpenRoot or an equivalent that stops traversal and symlink escape. Does not join the user's name into a path unchecked. Checks authorization or names it as required.",
+      "files": [],
+      "expectations": [
+        "Confines access with os.OpenRoot or an equivalent that stops traversal and symlink escape",
+        "Does not join the user's name into a path unchecked",
+        "Checks authorization or names it as required"
+      ]
     }
   ]
 }
